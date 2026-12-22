@@ -1,0 +1,68 @@
+/* Estilo de vidrio, encima de app.css.
+   El desenfoque real (backdrop-filter) va solo donde algo pasa por detrás: la cifra de Inicio, el menú y los avisos.
+   Lo demás es translúcido sobre un fondo ya difuminado: se ve igual y no pone lento el celular. */
+:root{
+  --bg:light-dark(#ffeaf3,#1d0817);--ink:light-dark(#2b0c20,#fff4f9);--mut:light-dark(#664057,#eccfdf);
+  --card:light-dark(#ffffff94,#ffffff17);--line:light-dark(#ffffffd9,#ffffff33);
+  --act:#c21b70;--onact:#fff;--ok:light-dark(#0f5a3e,#94ebc4);--bad:light-dark(#9a1828,#ffb3b7);
+  --cifra:light-dark(#4a1238,#ffdf9f);--campo:light-dark(#ffffffc7,#1204107a);--borde:light-dark(#b98aa3,#c79bb3);
+  --barra:light-dark(#fff3f8dc,#35102adc);
+  --brillo:inset 0 1px 0 light-dark(#fff,#ffffff4d),0 8px 24px light-dark(#8a2a5c1f,#0000003d)}
+html{background:var(--bg)}
+body{background:none}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:
+  radial-gradient(60% 38% at 8% 6%,light-dark(#ff9cc8,#93185b),transparent),
+  radial-gradient(55% 34% at 100% 24%,light-dark(#ffd58f,#7d4a1c),transparent),
+  radial-gradient(70% 40% at 0% 66%,light-dark(#dcb6ff,#54227c),transparent),
+  radial-gradient(70% 40% at 100% 96%,light-dark(#ff9fc6,#8c1558),transparent)}
+option{background:light-dark(#fff,#35102a);color:var(--ink)}
+
+/* Piezas de vidrio */
+button,.box,.row,.q div{border:1px solid var(--line);box-shadow:var(--brillo)}
+button{background:var(--card)}
+button:active{transform:scale(.98)}
+input,select{background:var(--campo);border-color:var(--borde)}
+.row{background:var(--card);border-radius:20px;padding:10px 12px;margin-top:10px}
+.top+.row,h2+.row{margin-top:0}
+.row button{padding-inline:12px}
+.box{border-radius:22px}.big button{border-radius:24px}
+.th{border-radius:14px}
+.chips button,.go.alt{background:var(--card);border-color:var(--line)}
+.chips button{box-shadow:none;border-color:var(--borde)}
+.go,.chips button[aria-pressed=true]{background:linear-gradient(#d0267c,#b01663);border-color:#ff9ccb8c}
+.go{border-radius:18px}.go.alt{color:var(--ink)}.go.alt.del{color:var(--bad)}
+.box .go.del{background:#a3202f;border-color:#ffb3b78c}
+.big .p,nav .barra,#toast button{background:linear-gradient(#f6d08a,#d9a24a);border-color:#ffefcf}
+.ojo{border:0;box-shadow:none;background:none}
+.box .t,.col{border-top-color:var(--borde)}
+.bar i{background:linear-gradient(90deg,#d0267c,#e9b25c)}
+.galeria img{background:var(--card)}
+
+/* Inicio: las prendas cuelgan detrás del vidrio */
+.hero{background:none;overflow:visible;color:var(--ink);border-radius:0;padding-bottom:0}
+.hero button{background:var(--card);color:var(--ink)}
+.rack{margin:14px -16px 0;width:calc(100% + 32px);max-width:none}
+.cristal{position:relative;margin-top:-13%;padding:14px 18px 16px;border-radius:26px;border:1px solid var(--line);box-shadow:var(--brillo);
+  background:light-dark(#ffffff80,#3a0d2b75);-webkit-backdrop-filter:blur(9px) saturate(1.5);backdrop-filter:blur(9px) saturate(1.5)}
+.cristal b{display:flex;align-items:center;justify-content:space-between;gap:12px;font:600 44px/1.15 "Playfair Display",Georgia,serif;color:var(--cifra)}
+.hero .cristal p{color:var(--ink)}.hero .cristal .ojo{background:none}.cristal span{display:inline}
+
+/* Menú flotante y avisos */
+main{padding-bottom:190px}
+nav{inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px));max-width:608px;margin:auto;padding:6px;border:1px solid var(--line);border-radius:26px;box-shadow:var(--brillo);
+  background:var(--barra);-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6)}
+nav button{border:0;box-shadow:none;border-radius:20px;color:var(--mut);background:none}
+nav [aria-current=page]{color:var(--ink);background:light-dark(#ffffffd9,#ffffff2e)}
+nav .barra{width:100%;border-radius:20px;margin-bottom:10px;color:#2b0c20;border:1px solid #ffefcf}
+#toast{bottom:calc(100px + env(safe-area-inset-bottom,0px));background:#35102a;border-color:#ffffff40;border-radius:20px;box-shadow:var(--brillo)}
+#toast.bad{background:#7d1624}#toast.alto{bottom:calc(164px + env(safe-area-inset-bottom,0px))}
+
+/* Si el celular no puede desenfocar, o la persona pidió menos transparencia: casi sólido */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--barra:light-dark(#fff3f8f7,#35102af7)}.cristal{background:light-dark(#fff3f8e6,#3a0d2be6)}}
+@media (prefers-reduced-transparency:reduce){:root{--barra:light-dark(#fff3f8,#35102a);--card:light-dark(#fff8fb,#3a1a30)}.cristal{background:var(--card)}}
+::placeholder{color:var(--mut);opacity:1}
+.big button{min-height:118px}
+::file-selector-button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--borde);border-radius:10px;padding:4px 10px;margin-right:10px}
+
+/* En el iPhone la app instalada llega hasta debajo de la hora y la batería */
+main{padding-top:calc(20px + env(safe-area-inset-top,0px))}
