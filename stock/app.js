@@ -1,0 +1,393 @@
+import * as db from './datos.js';
+import { COL, ic, shape } from './dibujos.js';
+import { parts, suggest, real } from './precios.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const $$ = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('es-CL');
+const num = s => Number(String(s ?? '').replace(/\D/g, '')) || 0;
+const dec = s => parseFloat(String(s).replace(',', '.')) || 0;
+const uuid = () => crypto.randomUUID();
+const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
+const TALLAS = { Vestidos: ['XS', 'S', 'M', 'L', 'XL'], 'Trajes de baño': ['S', 'M', 'L', 'XL'], Accesorios: ['Única'] };
+const CATS = Object.keys(TALLAS);
+
+let S = null;          // copia en memoria de lo que hay en la base de datos
+let sesion = null;     // sesión iniciada en este celular
+let view = 'inicio';   // pantalla actual
+let f = {};            // lo que se está escribiendo en la pantalla actual
+let per = 30, undo = null, toastTimer, ocupado = false;
+
+// ---------- Consultas sobre la copia en memoria ----------
+const item = id => S.items.find(p => p.id === id);
+const have = (id, z) => S.lots.filter(l => l.pid === id && (!z || l.size === z)).reduce((a, l) => a + l.left, 0);
+const free = (id, z) => have(id, z) - S.res.filter(r => r.pid === id && (!z || r.size === z)).length;
+const lotFor = (id, z) => S.lots.filter(l => l.pid === id && l.size === z && l.left > 0).sort((a, b) => a.at - b.at)[0];
+const sizesOf = p => [...new Set([...TALLAS[p.cat], ...S.lots.filter(l => l.pid === p.id).map(l => l.size)])];
+const feeOf = pay => pay === 'Débito' || pay === 'Crédito' ? S.cfg.fee : 0;
+const base = () => S.cfg.mode === 'recargo' ? 'sobre el costo' : 'sobre la venta';
+const plano = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const find = (q, c) => S.items.filter(p => (!c || c === 'Todo' || p.cat === c) && plano(p.name + ' ' + p.color + ' ' + p.cat).includes(plano(q)));
+const since = d => {
+  const n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate() - d + 1).getTime();
+  return S.sales.filter(x => x.at >= t).sort((a, b) => b.at - a.at);
+};
+const when = t => {
+  const a = new Date(t), b = new Date();
+  const d = Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / DAY);
+  return d === 0 ? 'hoy' : d === 1 ? 'ayer' : a.toLocaleDateString('es-CL', { day: 'numeric', month: 'short', ...(a.getFullYear() !== b.getFullYear() && { year: 'numeric' }) });
+};
+
+// ---------- Piezas de pantalla ----------
+const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
+const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
+const colores = cur => `<div class="chips sw">${Object.keys(COL).map(c => `<button data-a="set" data-k="color" data-v="${c}" aria-label="${c}" aria-pressed="${c === cur}" style="background:${COL[c]}"></button>`).join('')}</div>`;
+const fig = p => p.foto
+  ? `<img class="th" alt="" loading="lazy" src="${esc(db.urlFoto(p.foto))}">`
+  : `<span class="th" style="flex:none;background:color-mix(in srgb,${COL[p.color] || '#999'} 22%,var(--card))"><svg viewBox="0 0 80 104" aria-hidden="true">${shape(p.cat, COL[p.color] || '#999')}</svg></span>`;
+const prow = (p, a) => `<button class="row" data-a="${a}" data-v="${p.id}">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${sizesOf(p).filter(z => free(p.id, z) > 0).map(z => esc(z) + ' (' + free(p.id, z) + ')').join(', ') || 'Agotado'}</span></span><strong>${$$(p.price)}</strong></button>`;
+const srow = x => {
+  const p = item(x.pid);
+  return `<div class="row">${fig(p)}<span><b>${esc(p.name)}, ${esc(x.size)}</b><span class="mut">${when(x.at)} · ${esc(x.pay)} · ${$$(x.price)}</span></span><strong style="color:var(${parts(x).win < 0 ? '--bad' : '--ok'})">${$$(parts(x).win)}</strong>${view === 'ganancias' ? `<button data-a="ret" data-v="${x.id}">Devolver</button>` : ''}</div>`;
+};
+const go_ = (a, txt, alt = '') => `<button class="go ${alt}" data-a="${a}">${txt}</button>`;
+const err_ = '<p class="err" id="err" role="alert"></p>';
+const ln = (a, b, c = '') => `<div class="l ${c}"><span>${a}</span><b>${b}</b></div>`;
+const campoFoto = actual => `<label for="photo">Foto (opcional)</label>${f.preview || actual ? `<img class="th" alt="Foto de la prenda" src="${esc(f.preview || db.urlFoto(actual))}" style="margin-bottom:8px">` : ''}<input id="photo" type="file" accept="image/*">`;
+
+function desglose(x) {
+  const r = parts(x), pc = real(S.cfg, r.win, r.cost, x.price - r.iva), neg = r.win < 0;
+  let h = ln(x.formal && x.doc === 'factura' ? 'Costo sin IVA' : 'Te costó', $$(r.cost));
+  if (r.fee) h += ln(`Comisión máquina (${String(x.fee).replace('.', ',')}%)`, $$(r.fee));
+  if (r.iva) h += ln('IVA (19%)', $$(r.iva));
+  h += ln(`${neg ? 'Pierdes' : 'Ganas'} ${Math.abs(pc)}%`, $$(Math.abs(r.win)), 't ' + (neg ? 'neg' : '')) + `<p class="mut">Porcentaje ${base()}</p>`;
+  if (!x.formal) {
+    const q = parts({ ...x, formal: true }), z = real(S.cfg, q.win, q.cost, x.price - q.iva);
+    h += `<p class="mut" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">Ya formalizados, a este mismo precio: IVA ${$$(q.iva)} y ${q.win < 0 ? 'perderían' : 'ganarían'} ${$$(Math.abs(q.win))} (${Math.abs(z)}%).</p>`;
+  }
+  return h;
+}
+
+// ---------- Pantallas ----------
+const V = {
+  inicio() {
+    const w = since(30).reduce((a, x) => a + parts(x).win, 0), n = S.items.reduce((a, p) => a + have(p.id), 0);
+    const rk = S.items.filter(p => have(p.id) > 0 && p.cat !== 'Accesorios').slice(0, 7);
+    return `<div class="hero"><div class="r"><h1 style="font-size:26px">Tiendita Sweetglam</h1><button data-a="go" data-v="ajustes">Ajustes</button></div><b>${$$(w)}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p>
+    <svg class="rack" viewBox="0 0 600 150" aria-hidden="true"><path d="M20 18H580" stroke="#d9a94e" stroke-width="6" stroke-linecap="round"/>${rk.map((p, i) => `<g transform="translate(${300 - rk.length * 40 + i * 80} 26) scale(1.2)"><path d="M33 13Q33-6 33-6M20 14 33 4 47 14" fill="none" stroke="#f6d594" stroke-width="2"/><g transform="translate(-7 0)">${shape(p.cat, COL[p.color] || '#999')}</g></g>`).join('')}</svg></div>
+    <div class="big"><button class="p" data-a="go" data-v="vender">${ic('sell')}Vendí</button><button data-a="go" data-v="ingresar">${ic('in')}Llegó mercadería</button><button data-a="go" data-v="stock">${ic('find')}Buscar prenda</button><button data-a="go" data-v="ganancias">${ic('win')}Cuánto gané</button></div>
+    ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(r => `<div class="row">${fig(item(r.pid))}<span><b>${esc(item(r.pid).name)}, ${esc(r.size)}</b><span class="mut">${esc(r.who)} · ${when(r.at)}</span></span><button data-a="resell" data-v="${r.id}">Vender</button><button data-a="unres" data-v="${r.id}">Soltar</button></div>`).join('')}` : ''}
+    <h2>Últimas ventas</h2>${S.sales.slice(0, 4).map(srow).join('') || '<p class="mut">Todavía no hay ventas.</p>'}`;
+  },
+  vender() {
+    if (!f.pid) return top_('¿Qué vendiste?') + `<input id="q" type="search" placeholder="Escribe: vestido rojo" aria-label="Buscar prenda" value="${esc(f.q)}"><div id="list"></div>`;
+    const p = item(f.pid);
+    return top_('Vendí') + `<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)}</span></span><button data-a="clear">Cambiar</button></div>
+    <label>Talla</label>${chips(sizesOf(p), 'size', f.size, z => f.rid ? z !== f.size : free(p.id, z) < 1)}
+    <label>¿Cómo pagó?</label>${chips(PAY, 'pay', f.pay)}
+    <label for="price">Precio final</label><input id="price" inputmode="numeric" value="${$$(num(f.price))}"><div id="calc"></div>${go_('sell', 'Guardar venta')}${err_}`;
+  },
+  ingresar() {
+    const old = f.pid && item(f.pid);
+    f.cat ??= 'Vestidos'; f.color ??= 'Rojo'; f.qty ??= {}; f.doc ??= 'boleta';
+    const cat = old ? old.cat : f.cat;
+    return top_('Llegó mercadería') + (old
+      ? `<div class="row">${fig(old)}<span><b>${esc(old.name)}</b><span class="mut">Se suma al stock que ya existe</span></span><button data-a="clear">Es otra</button></div>`
+      : `<label style="margin-top:0">Tipo</label>${chips(CATS, 'cat', f.cat)}<label for="name">Nombre</label><input id="name" maxlength="120" placeholder="Vestido largo satín" value="${esc(f.name)}"><label>Color</label>${colores(f.color)}${campoFoto()}`) +
+    `<label>¿Cuántas llegaron de cada talla?</label><div class="q">${TALLAS[cat].map(z => `<div>${z}<span><button data-a="q" data-v="${z}" data-d="-1" aria-label="Quitar una ${z}">−</button>${f.qty[z] || 0}<button data-a="q" data-v="${z}" data-d="1" aria-label="Agregar una ${z}">+</button></span></div>`).join('')}</div>
+    <label for="cost">¿Cuánto te costó cada una?</label><input id="cost" inputmode="numeric" placeholder="$10.000" value="${f.cost ? $$(num(f.cost)) : ''}">
+    <label>¿Qué documento te dieron?</label>${chips(['boleta', 'factura', 'ninguno'], 'doc', f.doc, () => 0, x => x[0].toUpperCase() + x.slice(1))}
+    <div class="two"><div><label for="pc">% de ganancia</label><input id="pc" inputmode="decimal"></div><div><label for="newp">Precio de venta</label><input id="newp" inputmode="numeric" value="${f.newp ? $$(num(f.newp)) : ''}"></div></div><p class="mut" style="margin-top:6px">Cambia cualquiera de los dos y el otro se calcula solo.${S.cfg.round ? ' El precio termina en 990, por eso el % final puede subir un poco.' : ''}</p><div id="calc"></div>${go_('add', 'Guardar en stock')}${err_}`;
+  },
+  stock() {
+    return top_('Buscar prenda') + `<input id="q" type="search" placeholder="Nombre, color o tipo" aria-label="Buscar prenda" value="${esc(f.q)}"><div style="height:12px"></div>${chips(['Todo', ...CATS], 'fc', f.fc || 'Todo')}<div id="list"></div>`;
+  },
+  prenda() {
+    const p = item(f.pid), v = S.lots.filter(l => l.pid === p.id);
+    return top_(p.name, 'stock') + `<div class="row">${fig(p)}<span><b>${esc(p.color)}</b><span class="mut">${esc(p.cat)}</span></span><strong>${$$(p.price)}</strong></div>
+    <label>Elige una talla</label>${chips(sizesOf(p), 'size', f.size, z => free(p.id, z) < 1, z => z + ' · ' + free(p.id, z))}
+    ${go_('psell', 'Vender')}<label for="who">Reservar a nombre de</label><input id="who" maxlength="80" placeholder="Nombre de la clienta" value="${esc(f.who)}">${go_('res', 'Reservar', 'alt')}${err_}
+    ${go_('more', 'Llegaron más de esta', 'alt')}${go_('edit', 'Editar precio, nombre o foto', 'alt')}
+    <h2>Compras</h2>${v.map(l => `<div class="row"><span><b>${l.left ? `${l.left} en talla ${esc(l.size)}` : `Talla ${esc(l.size)}, agotada`}</b><span class="mut">${when(l.at)} · ${l.doc === 'ninguno' ? 'sin documento' : 'con ' + l.doc} · costó ${$$(l.cost)}</span></span><button data-a="fix" data-v="${l.id}">Corregir</button></div>`).join('')}`;
+  },
+  editar() {
+    const p = item(f.pid);
+    f.name ??= p.name; f.color ??= p.color; f.edit ??= p.price;
+    return top_('Editar prenda', 'stock') + `<label for="edit" style="margin-top:0">Precio de venta</label><input id="edit" inputmode="numeric" value="${$$(num(f.edit))}"><label for="name">Nombre</label><input id="name" maxlength="120" value="${esc(f.name)}"><label>Color</label>${colores(f.color)}${campoFoto(p.foto)}${go_('saveitem', 'Guardar cambios')}${err_}`;
+  },
+  corregir() {
+    const l = S.lots.find(l => l.id === f.lot), p = item(l.pid);
+    f.left ??= l.left; f.cost ??= l.cost;
+    return top_('Corregir compra', 'stock') + `<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">Talla ${esc(l.size)} · llegó ${when(l.at)}</span></span></div>
+    <label for="left">¿Cuántas quedan de verdad?</label><input id="left" inputmode="numeric" value="${esc(f.left)}">
+    <label for="cost">¿Cuánto costó cada una?</label><input id="cost" inputmode="numeric" value="${$$(num(f.cost))}">
+    <p class="mut" style="margin-top:12px">Úsalo si el conteo no cuadra, una prenda se dañó o el costo quedó mal escrito. No cuenta como venta, y las ventas ya hechas no cambian.</p>${go_('savelot', 'Guardar corrección')}${err_}`;
+  },
+  ganancias() {
+    const x = since(per), s = k => x.reduce((a, v) => a + (k === 'price' ? v.price : parts(v)[k]), 0);
+    const m = PAY.map(p => [p, x.filter(v => v.pay === p).reduce((a, v) => a + v.price, 0)]).filter(v => v[1]), mx = Math.max(1, ...m.map(v => v[1]));
+    const inv = S.lots.reduce((a, l) => a + l.left * l.cost, 0), lim = Date.now() - 60 * DAY;
+    const old = S.items.filter(p => have(p.id) && !S.sales.some(v => v.pid === p.id && v.at > lim) && Math.min(...S.lots.filter(l => l.pid === p.id && l.left).map(l => l.at)) < lim);
+    return top_('Cuánto gané') + chips([1, 7, 30, 365], 'per', per, () => 0, d => d === 1 ? 'Hoy' : d === 365 ? '1 año' : d + ' días') + `<div style="margin-top:18px"><div class="fig" ${s('win') < 0 ? 'style="color:var(--bad)"' : ''}>${$$(s('win'))}</div><p class="mut">${x.length} ${x.length === 1 ? 'venta' : 'ventas'}${x.length ? ` · ${real(S.cfg, s('win'), s('cost'), s('price') - s('iva'))}% ${base()}` : ''}</p></div>
+    <div class="box">${ln('Vendiste', $$(s('price')))}${ln('Te costó', $$(-s('cost')))}${s('iva') ? ln('IVA de la venta', $$(-s('iva'))) : ''}${s('fee') ? ln('Comisión de la máquina', $$(-s('fee'))) : ''}</div>
+    ${m.length ? `<h2>Cómo te pagaron</h2>${m.map(v => `<div class="bar"><div><span>${v[0]}</span><b>${$$(v[1])}</b></div><i style="width:${v[1] / mx * 100}%"></i></div>`).join('')}` : ''}
+    <h2>Plata en ropa: ${$$(inv)}</h2><p class="mut">Lo que costaron las prendas que siguen en stock.</p>
+    ${old.length ? `<h2>Más de 60 días sin venderse</h2>${old.map(p => prow(p, 'open')).join('')}` : ''}
+    <h2>Ventas</h2>${x.map(srow).join('') || '<p class="mut">No hay ventas en este periodo.</p>'}`;
+  },
+  ajustes() {
+    const c = f.cfg ??= structuredClone(S.cfg);
+    return top_('Ajustes') + `<h2 style="margin-top:0">Porcentaje de ganancia</h2>
+    ${S.yo.total ? `<label>El porcentaje es</label>${chips(['recargo', 'margen'], 'mode', c.mode, () => 0, x => x === 'recargo' ? 'Sobre el costo' : 'Sobre la venta')}` : ''}
+    ${CATS.map((k, i) => `<label for="pct${i}">${k} (%)</label><input id="pct${i}" data-cat="${k}" inputmode="numeric" value="${c.pct[k]}">`).join('')}<div id="calc"></div>
+    ${S.yo.total ? `<label>Terminar precios en 990</label>${chips(['Sí', 'No'], 'round', c.round ? 'Sí' : 'No')}
+    <label for="fee">Comisión de la máquina (%)</label><input id="fee" inputmode="decimal" value="${String(c.fee).replace('.', ',')}"><p class="mut">Pon la que cobre su máquina. Con 0 no se descuenta nada.</p>
+    <label>¿El negocio ya está formalizado?</label>${chips(['Todavía no', 'Sí, con IVA'], 'formal', c.formal ? 'Sí, con IVA' : 'Todavía no')}<p class="mut" style="margin-top:8px">Con IVA, los precios nuevos y las próximas ventas descuentan el 19%. Lo ya vendido no cambia.</p>` : ''}
+    ${go_('savecfg', 'Guardar ajustes')}${err_}
+    <h2>Respaldo</h2><p class="mut">Descarga una copia de todo el stock y las ventas. Las fotos no van incluidas.</p>${go_('backup', 'Descargar copia', 'alt')}
+    <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · ${S.yo.total ? 'acceso total' : 'administración de la tienda'}</p>${go_('logout', 'Cerrar sesión', 'alt')}`;
+  },
+};
+const NAV = [['inicio', 'Inicio', 'home'], ['vender', 'Vendí', 'sell'], ['ingresar', 'Llegó', 'in'], ['stock', 'Buscar', 'find'], ['ganancias', 'Gané', 'win']];
+const INTERNAS = ['prenda', 'editar', 'corregir']; // necesitan una prenda elegida, no se abren por enlace
+
+function mensaje(html) { $('#nav').hidden = true; $('#app').innerHTML = `<div class="login"><img src="icon-192.png" alt="">${html}</div>`; }
+const pantallaLogin = () => mensaje(`<h1>Sweetglam Stock</h1><form id="login"><label for="mail">Correo</label><input id="mail" type="email" autocomplete="username" required><label for="pass">Clave</label><input id="pass" type="password" autocomplete="current-password" required><button class="go">Entrar</button>${err_}</form>`);
+
+// ---------- Dibujar ----------
+function calc() {
+  const c = $('#calc');
+  if (!c) return;
+  if (view === 'vender' && f.pid) {
+    const l = lotFor(f.pid, f.size) || S.lots.find(l => l.pid === f.pid), price = num(f.price);
+    c.innerHTML = l && price ? `<div class="box">${desglose({ price, cost: l.cost, doc: l.doc, fee: feeOf(f.pay), formal: S.cfg.formal })}</div>` : '';
+  }
+  if (view === 'ingresar') {
+    const cat = f.pid ? item(f.pid).cat : f.cat, pct = f.pct ?? S.cfg.pct[cat], s = suggest(S.cfg, num(f.cost), cat, f.doc, pct);
+    if (!f.manual) { f.newp = s; $('#newp').value = s ? $$(s) : ''; }
+    const x = { price: num(f.newp), cost: num(f.cost), doc: f.doc, fee: 0, formal: S.cfg.formal }, r = parts(x);
+    if (document.activeElement !== $('#pc')) $('#pc').value = f.manual && s && x.price ? real(S.cfg, r.win, r.cost, x.price - r.iva) : pct;
+    c.innerHTML = s && x.price ? `<div class="box">${desglose(x)}${f.manual && x.price !== s ? `<button data-a="usesug" style="background:var(--bg);width:100%;margin-top:10px">Volver al ${pct}%: ${$$(s)}</button>` : ''}</div>` : '';
+  }
+  if (view === 'ajustes') c.innerHTML = `<div class="box"><p class="mut">Una prenda que cuesta $10.000, comprada con boleta, quedaría en:</p>${CATS.map(k => ln(k, $$(suggest(f.cfg, 10000, k, 'boleta')))).join('')}</div>`;
+}
+function list() {
+  const l = $('#list');
+  if (!l) return;
+  const a = find(f.q, view === 'stock' ? f.fc : 0).filter(p => view === 'stock' || free(p.id) > 0);
+  l.innerHTML = a.map(p => prow(p, view === 'stock' ? 'open' : 'pick')).join('') || `<p class="mut" style="padding:20px 0">${S.items.length ? 'No encontré esa prenda. Prueba con otra palabra.' : 'Todavía no hay prendas. Parte por "Llegó mercadería".'}</p>`;
+}
+function draw() {
+  // Otro celular pudo borrar lo que se estaba mirando.
+  if ((f.pid && !item(f.pid)) || (f.lot && !S.lots.some(l => l.id === f.lot)) || (f.rid && !S.res.some(r => r.id === f.rid))) { f = {}; if (INTERNAS.includes(view)) view = 'stock'; }
+  $('#app').innerHTML = V[view]();
+  list(); calc();
+  const cur = INTERNAS.includes(view) ? 'stock' : view;
+  $('#nav').hidden = false;
+  $('#nav').innerHTML = NAV.map(n => `<button data-a="go" data-v="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}${n[1]}</button>`).join('');
+}
+function redraw(foco) { const y = scrollY; draw(); scrollTo(0, y); if (foco) document.querySelector(foco)?.focus({ preventScroll: true }); }
+function go(v, nf = {}) {
+  if (f.preview && nf !== f) URL.revokeObjectURL(f.preview);
+  $('#toast').hidden = true; // si no, tapa el botón de guardar
+  f = nf; view = v; draw(); scrollTo(0, 0);
+  if (location.hash.slice(1) !== v) location.hash = v;
+}
+
+// ---------- Avisos y guardado ----------
+const err = m => { const e = $('#err'); if (e) { e.textContent = m; if (m) e.scrollIntoView({ block: 'nearest' }); } else toast(m, null, true); };
+function toast(m, deshacer, malo = false) {
+  const t = $('#toast');
+  undo = deshacer || null;
+  t.className = malo ? 'bad' : '';
+  t.innerHTML = `<span>${esc(m)}</span>${undo ? '<button data-a="undo">Deshacer</button>' : ''}`;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidden = true, 8000);
+}
+async function recargar() {
+  const datos = await db.cargar(sesion.user.id);
+  if (!sesion) return;
+  S = datos;
+}
+// Hace un cambio en la base de datos y después vuelve a leer todo. Un toque doble no guarda dos veces.
+async function guardar(cambio, { msg, luego, deshacer }) {
+  if (ocupado) return;
+  ocupado = true;
+  err_limpiar();
+  document.querySelectorAll('.go').forEach(b => b.disabled = true);
+  try {
+    await cambio();
+  } catch (e) {
+    ocupado = false;
+    document.querySelectorAll('.go').forEach(b => b.disabled = false);
+    err(e.message);
+    recargar().catch(() => {}); // si falló por stock, que la próxima pantalla ya venga al día
+    return;
+  }
+  // Ya quedó guardado: si falla solo la lectura, no hay que pedirle que lo repita.
+  let alDia = true;
+  try { await recargar(); } catch { alDia = false; }
+  ocupado = false;
+  if (!S || !sesion) return;
+  luego ? go(luego) : redraw();
+  toast(alDia ? msg : msg + '. Sin señal para actualizar la pantalla.', deshacer);
+}
+const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
+
+async function fotoFinal(actual) {
+  if (!f.blob) return actual ?? null;
+  return f.subida ??= await db.subirFoto(f.blob); // si se reintenta, no se sube de nuevo
+}
+const elegir = (id, o = {}) => { const p = item(id), z = sizesOf(p).filter(z => free(id, z) > 0); return { pid: id, op: uuid(), price: p.price, pay: 'Efectivo', size: z.length === 1 ? z[0] : null, ...o }; };
+
+// ---------- Botones ----------
+const A = {
+  go: d => go(d.v), pick: d => { go(view, elegir(d.v)); }, open: d => go('prenda', { pid: d.v }), clear: () => go(view),
+  set({ k, v }) {
+    if (k === 'per') per = +v;
+    else if (k === 'mode') {
+      const c = f.cfg;
+      if (v !== c.mode) for (const n of CATS) { const p = c.pct[n]; c.pct[n] = Math.round(v === 'margen' ? p / (100 + p) * 100 : p / (100 - Math.min(p, 95)) * 100); }
+      c.mode = v;
+    } else if (k === 'round') f.cfg.round = v === 'Sí';
+    else if (k === 'formal') f.cfg.formal = v !== 'Todavía no';
+    else { f[k] = v; if (k === 'cat') { f.qty = {}; f.pct = null; } }
+    redraw(`[data-k="${k}"][data-v="${CSS.escape(v)}"]`);
+  },
+  q(d) { f.qty[d.v] = Math.max(0, (f.qty[d.v] || 0) + +d.d); redraw(`[data-a=q][data-v="${d.v}"][data-d="${d.d}"]`); },
+  usesug() { f.manual = false; calc(); },
+  sell() {
+    if (!f.size) return err('Elige la talla que vendiste.');
+    if (!num(f.price)) return err('Escribe el precio final.');
+    const g = { ...f }, r = g.rid && { ...S.res.find(r => r.id === g.rid) };
+    guardar(() => db.rpc('vender', { p_id: g.op, p_prenda: g.pid, p_talla: g.size, p_precio: num(g.price), p_pago: g.pay, p_reserva: g.rid ?? null }),
+      { msg: 'Venta guardada', luego: 'inicio', deshacer: async () => {
+        await db.rpc('devolver', { p_venta: g.op });
+        if (r) await db.rpc('reservar', { p_id: r.id, p_prenda: r.pid, p_talla: r.size, p_clienta: r.who });
+      } });
+  },
+  add() {
+    const q = Object.fromEntries(Object.entries(f.qty).filter(x => x[1])), n = Object.values(q).reduce((a, b) => a + b, 0);
+    if (!f.pid && !(f.name || '').trim()) return err('Ponle un nombre a la prenda.');
+    if (!n) return err('Indica cuántas llegaron.');
+    if (!num(f.cost)) return err('Escribe cuánto te costó cada una.');
+    if (!num(f.newp)) return err('Escribe el precio de venta.');
+    f.op ??= uuid();
+    const g = f, antes = g.pid && { ...item(g.pid) };
+    guardar(async () => db.rpc('ingresar', { p_ingreso: g.op, p_prenda: g.pid ?? null, p_nombre: g.name ?? null, p_categoria: g.cat, p_color: g.color, p_foto: g.pid ? null : await fotoFinal(), p_cantidades: q, p_costo: num(g.cost), p_documento: g.doc, p_precio: num(g.newp) }), {
+      msg: `${n} en stock`, luego: 'stock',
+      deshacer: async () => {
+        await db.rpc('anular_ingreso', { p_ingreso: g.op });
+        if (antes) await db.rpc('editar_prenda', { p_prenda: antes.id, p_nombre: antes.name, p_color: antes.color, p_precio: antes.price, p_foto: antes.foto });
+        else if (g.subida) await db.borrarFoto(g.subida);
+      },
+    });
+  },
+  psell() { if (!f.size) return err('Primero elige una talla.'); go('vender', elegir(f.pid, { size: f.size })); },
+  more: () => go('ingresar', { pid: f.pid }), edit: () => go('editar', { pid: f.pid }), fix: d => go('corregir', { lot: d.v }),
+  res() {
+    if (!f.size) return err('Primero elige una talla.');
+    if (!(f.who || '').trim()) return err('Escribe el nombre de la clienta.');
+    f.op ??= uuid();
+    const g = { ...f };
+    guardar(() => db.rpc('reservar', { p_id: g.op, p_prenda: g.pid, p_talla: g.size, p_clienta: g.who }), { msg: 'Prenda reservada', luego: 'inicio', deshacer: () => db.rpc('soltar_reserva', { p_id: g.op }) });
+  },
+  saveitem() {
+    if (!(f.name || '').trim()) return err('Ponle un nombre a la prenda.');
+    if (!num(f.edit)) return err('Escribe un precio.');
+    const g = f, p = item(g.pid);
+    guardar(async () => {
+      const foto = await fotoFinal(p.foto);
+      await db.rpc('editar_prenda', { p_prenda: p.id, p_nombre: g.name, p_color: g.color, p_precio: num(g.edit), p_foto: foto });
+      if (p.foto && foto !== p.foto) await db.borrarFoto(p.foto);
+    }, { msg: 'Prenda actualizada', luego: 'stock' });
+  },
+  savelot() {
+    if (String(f.left).trim() === '' || num(f.left) > 999) return err('Escribe cuántas quedan. Si no queda ninguna, pon 0.');
+    const l = { ...S.lots.find(l => l.id === f.lot) }, c = (n, m) => db.rpc('corregir_lote', { p_lote: l.id, p_quedan: n, p_costo: m }), g = { ...f };
+    guardar(() => c(num(g.left), num(g.cost)), { msg: 'Corrección guardada', luego: 'stock', deshacer: () => c(l.left, l.cost) });
+  },
+  resell(d) { const r = S.res.find(r => r.id === d.v); go('vender', elegir(r.pid, { size: r.size, rid: r.id })); },
+  unres(d) {
+    const r = S.res.find(r => r.id === d.v);
+    guardar(() => db.rpc('soltar_reserva', { p_id: r.id }), { msg: 'Reserva soltada', deshacer: () => db.rpc('reservar', { p_id: r.id, p_prenda: r.pid, p_talla: r.size, p_clienta: r.who }) });
+  },
+  ret(d) {
+    // Primer toque pregunta, segundo confirma: una devolución no tiene "Deshacer".
+    if (f.ret !== d.v) { f.ret = d.v; document.querySelectorAll('[data-a=ret]').forEach(b => b.textContent = b.dataset.v === d.v ? '¿Confirmar?' : 'Devolver'); return; }
+    guardar(() => db.rpc('devolver', { p_venta: d.v }), { msg: 'Devolución: volvió al stock' });
+  },
+  savecfg() {
+    const c = f.cfg;
+    guardar(() => db.rpc('guardar_ajustes', { p_modo: c.mode, p_redondeo: c.round, p_comision: c.fee, p_formal: c.formal, p_pct: c.pct }), { msg: 'Ajustes guardados', luego: 'inicio' });
+  },
+  async backup() {
+    try {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(await db.respaldo(), null, 1)], { type: 'application/json' }));
+      Object.assign(document.createElement('a'), { href: url, download: `sweetglam-${new Date().toLocaleDateString('sv')}.json` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1e4);
+    } catch (e) { err(e.message); }
+  },
+  logout: () => db.salir(),
+  undo() { const u = undo; undo = null; $('#toast').hidden = true; if (u) guardar(u, { msg: 'Deshecho', luego: INTERNAS.includes(view) ? 'stock' : view }); },
+  retry: () => iniciar(),
+};
+
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !(ocupado && b.dataset.a !== 'go')) A[b.dataset.a](b.dataset); });
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.target.id !== 'login') return;
+  const b = e.target.querySelector('.go');
+  b.disabled = true; err('');
+  try { await db.entrar($('#mail').value.trim(), $('#pass').value); } catch (x) { b.disabled = false; err(x.message); }
+});
+document.addEventListener('input', e => {
+  const t = e.target, i = t.id;
+  if (['photo', 'mail', 'pass'].includes(i)) return;
+  if (['price', 'cost', 'newp', 'edit'].includes(i)) { const n = num(t.value); f[i] = n; t.value = n ? $$(n) : ''; if (i === 'newp') f.manual = true; calc(); }
+  else if (i === 'pc') { f.pct = Math.min(S.cfg.mode === 'margen' ? 95 : 900, Math.max(0, dec(t.value))); f.manual = false; calc(); }
+  else if (t.dataset.cat) { f.cfg.pct[t.dataset.cat] = Math.min(num(t.value), f.cfg.mode === 'margen' ? 95 : 900); calc(); }
+  else if (i === 'fee') f.cfg.fee = Math.min(30, Math.max(0, dec(t.value)));
+  else { f[i] = t.value; list(); }
+});
+// Las fotos se achican en el celular antes de subirlas, para gastar pocos datos y poco espacio.
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'photo' || !e.target.files[0]) return;
+  const g = f;
+  try {
+    const b = await createImageBitmap(e.target.files[0]), k = Math.min(1, 1200 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+    c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+    c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .8));
+    if (f !== g) return;
+    if (f.preview) URL.revokeObjectURL(f.preview);
+    Object.assign(f, { blob, subida: undefined, preview: URL.createObjectURL(blob) });
+    redraw();
+  } catch { err('No pude abrir esa foto. Prueba con otra.'); }
+});
+addEventListener('hashchange', () => { const h = location.hash.slice(1) || 'inicio'; if (S && h !== view && V[h] && !INTERNAS.includes(h)) go(h); });
+// Al volver a la app se actualiza, por si se vendió algo desde otro celular.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !S || ocupado) return;
+  try { await recargar(); } catch { return; }
+  if (!S) return iniciar();
+  if (['inicio', 'ganancias'].includes(view) && !ocupado) redraw(); else if (view === 'stock') list();
+});
+
+// ---------- Inicio ----------
+async function iniciar() {
+  try { await recargar(); } catch (e) { return mensaje(`<h1>No pude cargar</h1><p class="mut" style="text-align:center;margin-top:10px">Revisa internet e intenta de nuevo.</p>${go_('retry', 'Reintentar')}`); }
+  if (!sesion) return;
+  if (!S) return mensaje(`<h1>Sin acceso</h1><p class="mut" style="text-align:center;margin-top:10px">Entraste bien, pero esta cuenta todavía no tiene permiso para ver la tienda.</p>${go_('logout', 'Salir')}`);
+  const h = location.hash.slice(1);
+  go(V[h] && !INTERNAS.includes(h) ? h : 'inicio');
+}
+
+if (!db.configurada) mensaje('<h1>Falta conectar</h1><p class="mut" style="text-align:center;margin-top:10px">Completa config.js con los datos de Supabase.</p>');
+else db.alCambiarSesion((evento, nueva) => {
+  const antes = sesion?.user.id;
+  sesion = nueva;
+  if (!nueva) { S = null; f = {}; $('#toast').hidden = true; pantallaLogin(); }
+  else if (antes !== nueva.user.id) { S = null; setTimeout(iniciar); } // fuera del callback: supabase-js se bloquea si se consulta aquí dentro
+});

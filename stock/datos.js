@@ -1,0 +1,76 @@
+// Todo lo que habla con Supabase. El resto de la app solo usa lo que se exporta aquí.
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+
+export const configurada = Boolean(SUPABASE_URL && SUPABASE_KEY);
+const sb = configurada ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { detectSessionInUrl: false } }) : null;
+
+const SIN_RED = 'Sin conexión. No se confirmó el cambio: revisa internet y vuelve a tocar el botón.';
+
+function revisar({ data, error }) {
+  if (!error) return data;
+  // P0001 y 42501 traen mensajes escritos por nosotros en la base de datos.
+  if (error.code === 'P0001' || error.code === '42501') throw new Error(error.message);
+  if (/fetch|network|load failed|abort/i.test(error.message || '')) throw new Error(SIN_RED);
+  console.error(error);
+  throw new Error('No se pudo guardar. Revisa los datos e intenta de nuevo.');
+}
+
+export const alCambiarSesion = fn => sb.auth.onAuthStateChange((evento, sesion) => fn(evento, sesion));
+export const salir = () => sb.auth.signOut({ scope: 'local' });
+
+export async function entrar(email, password) {
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (!error) return;
+  if (error.status === 400) throw new Error('El correo o la clave no coinciden.');
+  if (error.status === 429) throw new Error('Muchos intentos seguidos. Espera unos minutos.');
+  throw new Error('No se pudo entrar. Revisa internet e intenta de nuevo.');
+}
+
+// Supabase entrega como máximo 1.000 filas por consulta, así que se piden por páginas.
+async function todo(tabla, orden, filtro = q => q) {
+  const filas = [];
+  for (let desde = 0; ; desde += 1000) {
+    const q = filtro(sb.from(tabla).select('*')).order(orden, { ascending: false }).order('id').range(desde, desde + 999);
+    const pagina = revisar(await q);
+    filas.push(...pagina);
+    if (pagina.length < 1000) return filas;
+  }
+}
+
+export const urlFoto = ruta => sb.storage.from('fotos').getPublicUrl(ruta).data.publicUrl;
+
+export async function cargar(userId) {
+  const [yo, aj, cats, prendas, lotes, ventas, reservas] = await Promise.all([
+    sb.from('miembros').select('*').eq('user_id', userId).maybeSingle().then(revisar),
+    sb.from('ajustes').select('*').maybeSingle().then(revisar),
+    sb.from('categorias').select('*').order('orden').then(revisar),
+    todo('prendas', 'creada_en'), todo('lotes', 'creado_en'),
+    todo('ventas', 'vendida_en', q => q.is('devuelta_en', null)), todo('reservas', 'creada_en'),
+  ]);
+  if (!yo) return null; // la cuenta existe, pero nadie le dio acceso
+  return {
+    yo: { nombre: yo.nombre, total: yo.rol === 'total' },
+    cfg: { mode: aj.modo, round: aj.redondeo, fee: Number(aj.comision), formal: aj.formal, pct: Object.fromEntries(cats.map(c => [c.nombre, c.pct])) },
+    items: prendas.map(p => ({ id: p.id, name: p.nombre, cat: p.categoria, color: p.color, price: p.precio, foto: p.foto })),
+    lots: lotes.map(l => ({ id: l.id, pid: l.prenda_id, size: l.talla, left: l.quedan, cost: l.costo, doc: l.documento, at: Date.parse(l.creado_en) })),
+    sales: ventas.map(v => ({ id: v.id, pid: v.prenda_id, size: v.talla, price: v.precio, cost: v.costo, doc: v.documento, pay: v.pago, fee: Number(v.comision), formal: v.formal, at: Date.parse(v.vendida_en) })),
+    res: reservas.map(r => ({ id: r.id, pid: r.prenda_id, size: r.talla, who: r.clienta, at: Date.parse(r.creada_en) })),
+  };
+}
+
+export const rpc = async (nombre, args) => revisar(await sb.rpc(nombre, args));
+
+export async function subirFoto(blob) {
+  const ruta = crypto.randomUUID() + '.jpg';
+  const { error } = await sb.storage.from('fotos').upload(ruta, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+  if (error) { console.error(error); throw new Error('No se pudo subir la foto. Revisa internet e intenta de nuevo.'); }
+  return ruta;
+}
+export const borrarFoto = ruta => sb.storage.from('fotos').remove([ruta]).catch(() => {});
+
+export async function respaldo() {
+  const r = { fecha: new Date().toISOString() };
+  for (const [t, o] of [['prendas', 'creada_en'], ['lotes', 'creado_en'], ['ventas', 'vendida_en'], ['reservas', 'creada_en'], ['correcciones', 'hecha_en'], ['ajustes', 'id']]) r[t] = await todo(t, o);
+  r.categorias = revisar(await sb.from('categorias').select('*'));
+  return r;
+}
