@@ -12,7 +12,9 @@ export function suggest(c, cost, cat, doc, pct) {
   let x = c.formal && doc === 'factura' ? cost / 1.19 : cost;
   x = c.mode === 'recargo' ? x * (1 + p) : x / (1 - Math.min(p, .95));
   if (c.formal) x *= 1.19;
-  return c.round ? Math.ceil((x + 10) / 1000) * 1000 - 10 : Math.round(x);
+  x = Math.round(x);
+  if (c.round === '990') return Math.ceil((x + 10) / 1000) * 1000 - 10;
+  return c.round === 'cerrado' ? Math.ceil(x / 1000) * 1000 : x;
 }
 
 // % real de una venta: sobre el costo (recargo) o sobre la venta (margen).

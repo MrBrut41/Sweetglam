@@ -1,6 +1,6 @@
-import * as db from './datos.js';
-import { COL, ic, shape } from './dibujos.js';
-import { parts, suggest, real } from './precios.js';
+import * as db from './datos.js?v=20261222151659';
+import { COL, ic, shape } from './dibujos.js?v=20261222151659';
+import { parts, suggest, real } from './precios.js?v=20261222151659';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -11,6 +11,12 @@ const uuid = () => crypto.randomUUID();
 const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
 const TALLAS = { Vestidos: ['XS', 'S', 'M', 'L', 'XL'], 'Trajes de baño': ['S', 'M', 'L', 'XL'], Accesorios: ['Única'] };
 const CATS = Object.keys(TALLAS);
+const TERMINA = {
+  990: { txt: 'En 990', nota: ' El precio termina en 990, por eso el % final puede subir un poco.' },
+  cerrado: { txt: 'Precio cerrado', nota: ' El precio se cierra en miles, por eso el % final puede subir un poco.' },
+  no: { txt: 'Sin redondear', nota: '' },
+};
+const VERSION = '20261222151659'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -97,7 +103,7 @@ const V = {
     `<label>¿Cuántas llegaron de cada talla?</label><div class="q">${TALLAS[cat].map(z => `<div>${z}<span><button data-a="q" data-v="${z}" data-d="-1" aria-label="Quitar una ${z}">−</button>${f.qty[z] || 0}<button data-a="q" data-v="${z}" data-d="1" aria-label="Agregar una ${z}">+</button></span></div>`).join('')}</div>
     <label for="cost">¿Cuánto te costó cada una?</label><input id="cost" inputmode="numeric" placeholder="$10.000" value="${f.cost ? $$(num(f.cost)) : ''}">
     <label>¿Qué documento te dieron?</label>${chips(['boleta', 'factura', 'ninguno'], 'doc', f.doc, () => 0, x => x[0].toUpperCase() + x.slice(1))}
-    <div class="two"><div><label for="pc">% de ganancia</label><input id="pc" inputmode="decimal"></div><div><label for="newp">Precio de venta</label><input id="newp" inputmode="numeric" value="${f.newp ? $$(num(f.newp)) : ''}"></div></div><p class="mut" style="margin-top:6px">Cambia cualquiera de los dos y el otro se calcula solo.${S.cfg.round ? ' El precio termina en 990, por eso el % final puede subir un poco.' : ''}</p><div id="calc"></div>${go_('add', 'Guardar en stock')}${err_}`;
+    <div class="two"><div><label for="pc">% de ganancia</label><input id="pc" inputmode="decimal"></div><div><label for="newp">Precio de venta</label><input id="newp" inputmode="numeric" value="${f.newp ? $$(num(f.newp)) : ''}"></div></div><p class="mut" style="margin-top:6px">Cambia cualquiera de los dos y el otro se calcula solo.${TERMINA[S.cfg.round].nota}</p><div id="calc"></div>${go_('add', 'Guardar en stock')}${err_}`;
   },
   stock() {
     return top_('Buscar prenda') + `<input id="q" type="search" placeholder="Nombre, color o tipo" aria-label="Buscar prenda" value="${esc(f.q)}"><div style="height:12px"></div>${chips(['Todo', ...CATS], 'fc', f.fc || 'Todo')}<div id="list"></div>`;
@@ -140,12 +146,12 @@ const V = {
     return top_('Ajustes') + `<h2 style="margin-top:0">Porcentaje de ganancia</h2>
     <label>El porcentaje es</label>${chips(['recargo', 'margen'], 'mode', c.mode, () => 0, x => x === 'recargo' ? 'Sobre el costo' : 'Sobre la venta')}
     ${CATS.map((k, i) => `<label for="pct${i}">${k} (%)</label><input id="pct${i}" data-cat="${k}" inputmode="numeric" value="${c.pct[k]}">`).join('')}<div id="calc"></div>
-    <label>Terminar precios en 990</label>${chips(['Sí', 'No'], 'round', c.round ? 'Sí' : 'No')}
+    <label>¿Cómo terminan los precios?</label>${chips(Object.keys(TERMINA), 'round', c.round, () => 0, x => TERMINA[x].txt)}<p class="mut" style="margin-top:8px">Precio cerrado es en miles exactos, como $17.000.</p>
     <label for="fee">Comisión de la máquina (%)</label><input id="fee" inputmode="decimal" value="${String(c.fee).replace('.', ',')}"><p class="mut">Pon la que cobre su máquina. Con 0 no se descuenta nada.</p>
     <label>¿El negocio ya está formalizado?</label>${chips(['Todavía no', 'Sí, con IVA'], 'formal', c.formal ? 'Sí, con IVA' : 'Todavía no')}<p class="mut" style="margin-top:8px">Con IVA, los precios nuevos y las próximas ventas descuentan el 19%. Lo ya vendido no cambia.</p>
     ${go_('savecfg', 'Guardar ajustes')}${err_}
     <h2>Respaldo</h2><p class="mut">Descarga una copia de todo el stock y las ventas. Las fotos no van incluidas.</p>${go_('backup', 'Descargar copia', 'alt')}
-    <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · ${S.yo.total ? 'acceso total' : 'administración de la tienda'}</p>${go_('logout', 'Cerrar sesión', 'alt')}`;
+    <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · administración</p>${go_('logout', 'Cerrar sesión', 'alt')}`;
   },
 };
 const NAV = [['inicio', 'Inicio', 'home'], ['vender', 'Vendí', 'sell'], ['ingresar', 'Llegó', 'in'], ['stock', 'Buscar', 'find'], ['ganancias', 'Gané', 'win']];
@@ -250,7 +256,7 @@ const A = {
       const c = f.cfg;
       if (v !== c.mode) for (const n of CATS) { const p = c.pct[n]; c.pct[n] = Math.round(v === 'margen' ? p / (100 + p) * 100 : p / (100 - Math.min(p, 95)) * 100); }
       c.mode = v;
-    } else if (k === 'round') f.cfg.round = v === 'Sí';
+    } else if (k === 'round') f.cfg.round = v;
     else if (k === 'formal') f.cfg.formal = v !== 'Todavía no';
     else { f[k] = v; if (k === 'cat') { f.qty = {}; f.pct = null; } }
     redraw(`[data-k="${k}"][data-v="${CSS.escape(v)}"]`);
@@ -370,13 +376,24 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1) || 'inic
 // Al volver a la app se actualiza, por si se vendió algo desde otro celular.
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !S || ocupado) return;
+  buscarVersion();
   try { await recargar(); } catch { return; }
   if (!S) return iniciar();
   if (['inicio', 'ganancias'].includes(view) && !ocupado) redraw(); else if (view === 'stock') list();
 });
 
 // ---------- Inicio ----------
+// Si se publicó una versión nueva, la carga, salvo que haya algo a medio escribir.
+async function buscarVersion() {
+  try {
+    const r = await fetch('version.txt', { cache: 'no-store' });
+    const v = r.ok && (await r.text()).trim();
+    if (!v || v === VERSION || new URLSearchParams(location.search).get('v') === v) return;
+    if (!ocupado && ['inicio', 'ganancias', 'stock'].includes(view)) location.replace(`?v=${v}${location.hash}`);
+  } catch { /* sin señal: se revisa la próxima vez */ }
+}
 async function iniciar() {
+  buscarVersion();
   try { await recargar(); } catch (e) { return mensaje(`<h1>No pude cargar</h1><p class="mut" style="text-align:center;margin-top:10px">Revisa internet e intenta de nuevo.</p>${go_('retry', 'Reintentar')}`); }
   if (!sesion) return;
   if (!S) return mensaje(`<h1>Sin acceso</h1><p class="mut" style="text-align:center;margin-top:10px">Entraste bien, pero esta cuenta todavía no tiene permiso para ver la tienda.</p>${go_('logout', 'Salir')}`);
