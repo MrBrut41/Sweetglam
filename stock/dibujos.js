@@ -1,7 +1,7 @@
 // Colores, íconos y dibujos de las prendas sin foto.
 export const COL = { Rojo: '#c21f3a', Fucsia: '#d92b84', Rosado: '#f0a3bd', Morado: '#6f3a9c', Azul: '#2450a4', Celeste: '#7ab8de', Verde: '#1f7a5a', Dorado: '#cf9f3f', Plateado: '#a9aeb8', Negro: '#2c2730', Blanco: '#f3efe9', Estampado: 'url(#estampado)' };
-// Tonos para los colores que agregan ellos.
-export const TONOS = ['#7b1e2b', '#e8553d', '#f08a4b', '#f6b79a', '#f7d64a', '#e8d9b5', '#c9a77c', '#8a5a36', '#4f3426', '#a3b34a', '#5f6b3a', '#7fd1b9', '#1f9e9a', '#0f4c5c', '#1b2a52', '#8f9fe0', '#c7b3e5', '#a86fc4', '#5a1846', '#e6a0c4', '#ff6fae', '#dfe3e8', '#7d7d85', '#4a4a52'];
+// Rueda de color: h es el ángulo (0 a la derecha, sube hacia el amarillo), s la distancia al centro y v la claridad.
+export const hex = ({ h, s, v }) => '#' + [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, '0'); }).join('');
 // Estampado no es un color liso: en los dibujos usa el patrón de index.html y en los botones, estos fondos.
 export const fondo = c => c === 'Estampado' ? 'conic-gradient(#d92b84,#cf9f3f,#1f7a5a,#7ab8de,#6f3a9c,#d92b84)' : COL[c];
 export const tinte = c => `color-mix(in srgb,${c === 'Estampado' ? '#d92b84' : COL[c] || '#999'} 22%,var(--card))`;

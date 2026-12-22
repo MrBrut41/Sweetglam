@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222153658';
-import { COL, TONOS, fondo, ic, shape, tinte } from './dibujos.js?v=20261222153658';
-import { parts, suggest, real } from './precios.js?v=20261222153658';
+import * as db from './datos.js?v=20261222154853';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222154853';
+import { parts, suggest, real } from './precios.js?v=20261222154853';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -16,7 +16,7 @@ const TERMINA = {
   cerrado: { txt: 'Precio cerrado', nota: ' El precio se cierra en miles, por eso el % final puede subir un poco.' },
   no: { txt: 'Sin redondear', nota: '' },
 };
-const VERSION = '20261222153658'; // la pone publicar.sh
+const VERSION = '20261222154853'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -49,7 +49,7 @@ const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
-  ? `<div class="box"><label for="otroNombre" style="margin-top:0">Nombre del color</label><input id="otroNombre" maxlength="30" placeholder="Verde agua" value="${esc(f.otroNombre)}"><label>Elige el tono más parecido</label><div class="chips tonos">${TONOS.map(t => `<button data-a="tono" data-v="${t}" aria-label="Tono ${t}" aria-pressed="${t === f.tono}" style="background:${t}"></button>`).join('')}</div>${err_}${go_('addcolor', 'Agregar color')}${go_('nocolor', 'Cancelar', 'alt')}</div>`
+  ? `<div class="box"><label for="otroNombre" style="margin-top:0">Nombre del color</label><input id="otroNombre" maxlength="30" placeholder="Verde agua" value="${esc(f.otroNombre)}"><label>Toca el tono en la rueda</label><div class="rueda" id="rueda" tabindex="0" role="group" aria-label="Rueda de colores. Muévete con las flechas."><i></i><b></b></div><label for="brillo">Más oscuro o más claro</label><input id="brillo" type="range" min="0" max="100" value="${Math.round(f.hsv.v * 100)}"><div class="row muestra"><span class="th" style="flex:none"></span><span><b>Así se va a ver</b><span class="mut">Para café, burdeo o negro, baja la barra.</span></span></div>${err_}${go_('addcolor', 'Agregar color')}${go_('nocolor', 'Cancelar', 'alt')}</div>`
   : '';
 const paleta = (a, puesto) => `<div class="chips sw">${Object.keys(COL).map(c => boton(c, a, puesto(c))).join('')}${f.otro ? '' : '<button data-a="otro">+ Otro color</button>'}</div>${otroColor()}`;
 const colores = cur => paleta('set', c => c === cur);
@@ -195,11 +195,24 @@ function list() {
   const a = find(f.q, view === 'stock' ? f.fc : 0).filter(p => view === 'stock' || free(p.id) > 0);
   l.innerHTML = a.map(p => prow(p, view === 'stock' ? 'open' : 'pick')).join('') || `<p class="mut" style="padding:20px 0">${S.items.length ? 'No encontré esa prenda. Prueba con otra palabra.' : 'Todavía no hay prendas. Parte por "Ingresar mercadería".'}</p>`;
 }
+function pintarRueda() {
+  const r = $('#rueda');
+  if (!r) return;
+  const { h, s, v } = f.hsv, a = h * Math.PI / 180, b = r.querySelector('b');
+  r.querySelector('i').style.opacity = 1 - v;
+  b.style.cssText = `left:${50 + 50 * s * Math.cos(a)}%;top:${50 - 50 * s * Math.sin(a)}%;background:${hex(f.hsv)}`;
+  b.hidden = !f.tono;
+  const m = $('.muestra'), c = f.tono || '#999999';
+  m.hidden = !f.tono;
+  m.querySelector('.th').style.background = `color-mix(in srgb,${c} 22%,var(--card))`;
+  m.querySelector('.th').innerHTML = `<svg viewBox="0 0 80 104" aria-hidden="true">${shape(f.pid ? item(f.pid).cat : f.cat, c)}</svg>`;
+}
+function elegirTono(cambio) { Object.assign(f.hsv, cambio); f.tono = hex(f.hsv); err_limpiar(); pintarRueda(); }
 function draw() {
   // Otro celular pudo borrar lo que se estaba mirando.
   if ((f.pid && !item(f.pid)) || (f.lot && !S.lots.some(l => l.id === f.lot)) || (f.rid && !S.res.some(r => r.id === f.rid))) { f = {}; if (INTERNAS.includes(view)) view = 'stock'; }
   $('#app').innerHTML = V[view]();
-  list(); calc();
+  list(); calc(); pintarRueda();
   const cur = INTERNAS.includes(view) ? 'stock' : view;
   $('#nav').hidden = false;
   $('#nav').innerHTML = NAV.map(n => `<button data-a="go" data-v="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}${n[1]}</button>`).join('');
@@ -279,16 +292,15 @@ const A = {
     c.on = !c.on;
     redraw(`[data-a=color][data-v="${CSS.escape(d.v)}"]`);
   },
-  otro() { f.otro = true; f.otroNombre = ''; f.tono = null; redraw('#otroNombre'); },
+  otro() { f.otro = true; f.otroNombre = ''; f.tono = null; f.hsv = { h: 0, s: 0, v: 1 }; redraw('#otroNombre'); },
   nocolor() { f.otro = false; redraw(); },
-  tono(d) { f.tono = d.v; redraw(`[data-a=tono][data-v="${d.v}"]`); },
   addcolor() {
     const g = f, n = (g.otroNombre || '').trim().replace(/\s+/g, ' '), nombre = n.charAt(0).toUpperCase() + n.slice(1);
     const marcar = c => { if (g.cols) (g.cols[c] ??= { qty: {}, op: uuid() }).on = true; else g.color = c; g.otro = false; };
     if (!nombre) return err('Escribe el nombre del color.');
     const ya = Object.keys(COL).find(c => plano(c) === plano(nombre));
     if (ya) { marcar(ya); redraw(); return toast(`${ya} ya estaba en la lista. Quedó marcado.`); }
-    if (!g.tono) return err('Elige el tono más parecido.');
+    if (!g.tono) return err('Toca la rueda para elegir el tono.');
     guardar(async () => { await db.rpc('agregar_color', { p_nombre: nombre, p_tono: g.tono }); COL[nombre] = g.tono; marcar(nombre); }, { msg: `${nombre} quedó en la lista de colores` });
   },
   q(d) { const q = f.cols[d.c].qty; q[d.v] = Math.max(0, (q[d.v] || 0) + +d.d); redraw(`[data-a=q][data-c="${CSS.escape(d.c)}"][data-v="${d.v}"][data-d="${d.d}"]`); },
@@ -395,12 +407,25 @@ document.addEventListener('submit', async e => {
   b.disabled = true; err('');
   try { await db.entrar($('#mail').value.trim(), $('#pass').value); } catch (x) { b.disabled = false; err(x.message); }
 });
+// Rueda de color: se puede tocar o arrastrar el dedo.
+function apuntar(e) {
+  const r = $('#rueda').getBoundingClientRect(), R = r.width / 2, x = e.clientX - r.left - R, y = r.top + R - e.clientY;
+  elegirTono({ h: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, s: Math.min(1, Math.hypot(x, y) / R) });
+}
+document.addEventListener('pointerdown', e => { const r = e.target.closest?.('#rueda'); if (r) { r.setPointerCapture(e.pointerId); apuntar(e); } });
+document.addEventListener('pointermove', e => { if (e.target.id === 'rueda' && e.target.hasPointerCapture(e.pointerId)) apuntar(e); });
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'rueda') return;
+  const { h, s } = f.hsv, c = { ArrowLeft: { h: (h + 5) % 360 }, ArrowRight: { h: (h + 355) % 360 }, ArrowUp: { s: Math.min(1, s + .05) }, ArrowDown: { s: Math.max(0, s - .05) } }[e.key];
+  if (c) { e.preventDefault(); elegirTono(c); }
+});
 document.addEventListener('input', e => {
   const t = e.target, i = t.id;
   if (t.type === 'file' || ['mail', 'pass'].includes(i)) return;
   if (['price', 'cost', 'newp', 'edit'].includes(i)) { const n = num(t.value); f[i] = n; t.value = n ? $$(n) : ''; if (i === 'newp') f.manual = true; calc(); }
   else if (i === 'pc') { f.pct = Math.min(S.cfg.mode === 'margen' ? 95 : 900, Math.max(0, dec(t.value))); f.manual = false; calc(); }
   else if (t.dataset.cat) { f.cfg.pct[t.dataset.cat] = Math.min(num(t.value), f.cfg.mode === 'margen' ? 95 : 900); calc(); }
+  else if (i === 'brillo') elegirTono({ v: t.value / 100 });
   else if (i === 'fee') f.cfg.fee = Math.min(30, Math.max(0, dec(t.value)));
   else { f[i] = t.value; list(); }
 });
