@@ -48,3 +48,5 @@ nav[hidden]{display:none}
 .go svg{width:24px;height:24px;vertical-align:-6px;margin-right:8px}.quien{margin-bottom:14px}
 nav .barra{position:absolute;inset:auto 0 100%;margin:0 auto 8px;width:calc(100% - 32px);max-width:608px;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 16px;font-size:16px;color:#2b0c20;background:var(--gold);box-shadow:0 4px 14px #0004}.barra span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #toast.alto{bottom:150px}
+.ojo{background:none;padding:0;width:44px;vertical-align:middle;line-height:0}.ojo svg{width:26px;height:26px}
+.hero>b{display:flex;align-items:center;gap:12px}.hero>b>span{display:inline}
