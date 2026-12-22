@@ -111,3 +111,8 @@ html{scroll-padding:100px 0 110px}
 .box hr{border:0;border-top:1px solid var(--borde);margin:10px 0}
 .box .l span{min-width:0}.box .l b{flex:none}
 .fechas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fechas input{-webkit-appearance:none;appearance:none}
+
+/* Interruptor para mostrar la prenda en el catálogo web */
+.sw-web{margin-top:20px}.sw-web i{flex:none;position:relative;width:52px;height:30px;border-radius:15px;border:1px solid var(--borde);background:var(--campo)}
+.sw-web i::before{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--borde);transition:transform .15s}
+.sw-web[aria-checked=true] i{background:#b01663;border-color:#ff9ccb}.sw-web[aria-checked=true] i::before{background:#fff;transform:translateX(22px)}

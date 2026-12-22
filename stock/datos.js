@@ -1,5 +1,5 @@
 // Todo lo que habla con Supabase. El resto de la app solo usa lo que se exporta aquí.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222222017';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222232502';
 
 export const configurada = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const sb = configurada ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { detectSessionInUrl: false } }) : null;
@@ -53,7 +53,7 @@ export async function cargar(userId) {
     yo: { nombre: yo.nombre, total: yo.rol === 'total' },
     cfg: { mode: aj.modo, round: aj.redondeo, fee: Number(aj.comision), formal: aj.formal, pct: Object.fromEntries(cats.map(c => [c.nombre, c.pct])) },
     colores: Object.fromEntries(cols.map(c => [c.nombre, c.tono])),
-    items: prendas.map(p => ({ id: p.id, name: p.nombre, cat: p.categoria, color: p.color, price: p.precio, fotos: p.fotos })),
+    items: prendas.map(p => ({ id: p.id, name: p.nombre, cat: p.categoria, color: p.color, price: p.precio, fotos: p.fotos, web: p.publicada })),
     lots: lotes.map(l => ({ id: l.id, pid: l.prenda_id, size: l.talla, left: l.quedan, cost: l.costo, doc: l.documento, at: Date.parse(l.creado_en) })),
     sales: ventas.map(v => ({ id: v.id, pid: v.prenda_id, size: v.talla, price: v.precio, cost: v.costo, doc: v.documento, pay: v.pago, fee: Number(v.comision), formal: v.formal, grupo: v.grupo || v.id, cambio: v.cambio_de, at: Date.parse(v.vendida_en) })),
     res: reservas.map(r => ({ id: r.id, pid: r.prenda_id, size: r.talla, who: r.clienta, fono: r.telefono, abono: r.abono, vence: r.vence, at: Date.parse(r.creada_en) })),

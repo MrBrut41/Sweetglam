@@ -1,5 +1,5 @@
 // Descargas para leer o trabajar los datos: PDF y Excel. Se carga solo cuando se pide una.
-import { parts } from './precios.js?v=20261222222017';
+import { parts } from './precios.js?v=20261222232502';
 
 const pesos = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('es-CL');
 const fecha = t => new Date(t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -21,8 +21,8 @@ const talla = z => z === 'Única' ? '' : z; // los accesorios no llevan talla
 
 // que: lista con 'Ventas', 'Gastos' o 'Stock'. costos: si se incluyen costos y ganancias.
 export async function pdf({ que, costos, periodo, cuantas, items, lots, res, ventas, gastos, tallas }) {
-  await script('vendor/jspdf.js?v=20261222222017');
-  await script('vendor/autotable.js?v=20261222222017');
+  await script('vendor/jspdf.js?v=20261222232502');
+  await script('vendor/autotable.js?v=20261222232502');
   const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'letter' }), M = 14, W = d.internal.pageSize.getWidth();
   const logo = new Image();
   logo.src = 'icon-192.png';
@@ -89,7 +89,7 @@ export async function pdf({ que, costos, periodo, cuantas, items, lots, res, ven
 // ---------- Excel ----------
 // Recibe las tablas completas. Cada hoja lleva una fila por dato, para filtrar y sumar.
 export async function excel(r, tallas, { que, desde, hasta, costos }) {
-  const { default: escribir } = await import('./vendor/excel.js?v=20261222222017');
+  const { default: escribir } = await import('./vendor/excel.js?v=20261222232502');
   const P = Object.fromEntries(r.prendas.map(p => [p.id, p])), L = Object.fromEntries(r.lotes.map(l => [l.id, l])), quien = Object.fromEntries(r.miembros.map(m => [m.user_id, m.nombre]));
   // Excel no guarda zona horaria: se escribe la hora de Chile tal como se ve en el celular.
   const dia = t => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4); };
