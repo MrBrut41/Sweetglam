@@ -1,5 +1,5 @@
 // Todo lo que habla con Supabase. El resto de la app solo usa lo que se exporta aquí.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222211901';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222213003';
 
 export const configurada = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const sb = configurada ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { detectSessionInUrl: false } }) : null;

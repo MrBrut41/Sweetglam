@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222211901';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222211901';
-import { parts, suggest, real } from './precios.js?v=20261222211901';
+import * as db from './datos.js?v=20261222213003';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222213003';
+import { parts, suggest, real } from './precios.js?v=20261222213003';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -8,6 +8,7 @@ const $$ = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('e
 const num = s => Number(String(s ?? '').replace(/\D/g, '')) || 0;
 const dec = s => parseFloat(String(s).replace(',', '.')) || 0;
 const uuid = () => crypto.randomUUID();
+const NUMERO = '0.9'; // la que se ve en Ajustes: subirla en cada publicación
 const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
 const ROPA = ['XS', 'S', 'M', 'L', 'XL', '1XL', '2XL', '3XL'];
 const NUMEROS = Array.from({ length: 13 }, (_, i) => String(32 + i)); // del 32 al 44
@@ -23,7 +24,7 @@ const TERMINA = {
   no: { txt: 'Sin redondear', nota: '' },
 };
 const PERIODOS = { 'Últimos 7 días': 7, 'Últimos 30 días': 30, 'Último año': 365, 'Todas las ventas': 36500 };
-const VERSION = '20261222211901'; // la pone publicar.sh
+const VERSION = '20261222213003'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -115,7 +116,7 @@ const when = t => {
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
 // Ícono de cada tipo de prenda: web/tipo-*.webp
-const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222211901">`;
+const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222213003">`;
 const lista = (a, k, cur) => `<select id="${k}" data-k="${k}">${a.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
@@ -175,7 +176,7 @@ function desglose(x) {
 
 // Destellos sobre las estrellas que ya trae el logo: posición y tamaño en % del círculo.
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222211901" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222213003" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
 const V = {
@@ -183,7 +184,7 @@ const V = {
     const w = since(30).reduce((a, x) => a + parts(x).win, 0) - gastado(30), pa = porAgotarse(), n = S.items.reduce((a, p) => a + have(p.id), 0);
     return `<div class="hero"><div class="r"><button data-a="go" data-v="ajustes">Ajustes</button>${logo()}<button data-a="salir">Salir</button></div><div class="cristal"><b>${tapado($$(w))} ${ojo()}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p></div></div>
     ${f.salir ? `<div class="box" id="salir"><p><b>¿Cerrar la sesión de ${esc(S.yo.nombre)}?</b></p><p class="mut">Para volver a entrar vas a necesitar el correo y la clave.</p>${go_('nosalir', 'No, seguir aquí', 'alt')}${go_('logout', 'Sí, cerrar sesión')}</div>` : ''}
-    <div class="big"><button class="p" data-a="go" data-v="vender">${ic('sell')}Vender</button><button data-a="go" data-v="ingresar">${ic('in')}Ingresar mercadería</button><button data-a="go" data-v="stock">${ic('find')}Buscar prenda</button><button data-a="go" data-v="ganancias">${ic('win')}Historial de ventas</button></div>
+    <div class="big">${[['vender', 'Vender'], ['ingresar', 'Ingresar mercadería'], ['stock', 'Buscar prenda'], ['ganancias', 'Historial de ventas']].map(([v, t]) => `<button${v === 'vender' ? ' class="p"' : ''} data-a="go" data-v="${v}"><img alt="" width="96" height="96" src="inicio-${v}.webp?v=20261222213003">${t}</button>`).join('')}</div>
     ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(rrow).join('')}` : ''}
     ${pa.length ? `<h2>Por agotarse</h2>${pa.slice(0, 3).map(arow).join('')}${pa.length > 3 ? go_('agotarse', `Ver las ${pa.length}`, 'alt') : ''}` : ''}
     <h2>Últimas ventas</h2>${S.sales.slice(0, 4).map(srow).join('') || '<p class="mut">Todavía no hay ventas.</p>'}`;
@@ -300,7 +301,7 @@ const V = {
     <h2>Descargar informe</h2><label for="dper" style="margin-top:0">Ventas que incluye el PDF</label>${lista(Object.keys(PERIODOS), 'dper', f.dper)}
     ${go_('pdf', 'Descargar en PDF', 'alt')}${go_('excel', 'Descargar en Excel', 'alt')}<p class="mut" style="margin-top:8px">El Excel trae siempre todos los datos, en hojas separadas.</p>
     <h2>Respaldo</h2><p class="mut">Es una copia para recuperar los datos si algo falla, no para leerla. Las fotos no van incluidas.</p>${go_('backup', 'Descargar respaldo', 'alt')}
-    <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · administración</p>${go_('logout', 'Cerrar sesión', 'alt')}`;
+    <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · administración</p>${go_('logout', 'Cerrar sesión', 'alt')}<p class="mut" style="margin-top:24px;text-align:center">Versión ${NUMERO}</p>`;
   },
 };
 const NAV = [['inicio', 'Inicio', 'home'], ['vender', 'Vender', 'sell'], ['ingresar', 'Ingresar', 'in'], ['stock', 'Buscar', 'find'], ['ganancias', 'Historial', 'win']];
@@ -421,7 +422,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222211901');
+const informes = () => import('./informes.js?v=20261222213003');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar) {
   if (ocupado) return;

@@ -58,7 +58,9 @@ nav .barra{width:100%;border-radius:20px;margin-bottom:10px;color:#2b0c20;border
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--barra:light-dark(#fff3f8f7,#35102af7)}}
 @media (prefers-reduced-transparency:reduce){:root{--barra:light-dark(#fff3f8,#35102a);--card:light-dark(#fff8fb,#3a1a30)}}
 ::placeholder{color:var(--mut);opacity:1}
-.big button{min-height:118px}
+/* Botones de Inicio: los íconos son vidrio transparente, por eso llevan un fondo oscuro que los deja ver también en modo claro y sobre el dorado */
+.big button{align-items:center;justify-content:flex-start;gap:10px;padding:14px 8px;font-size:18px;text-align:center}
+.big img{display:block;width:96px;height:96px;border-radius:25%;background:#35102a}
 ::file-selector-button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--borde);border-radius:10px;padding:4px 10px;margin-right:10px}
 
 /* En el iPhone la app instalada llega hasta debajo de la hora y la batería */
