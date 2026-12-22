@@ -1,5 +1,5 @@
 /* Estilo de vidrio, encima de app.css.
-   El desenfoque real (backdrop-filter) va solo donde algo pasa por detrás: la cifra de Inicio, el menú y los avisos.
+   El desenfoque real (backdrop-filter) va solo en el menú, que es donde algo pasa por detrás.
    Lo demás es translúcido sobre un fondo ya difuminado: se ve igual y no pone lento el celular. */
 :root{
   --bg:light-dark(#ffeaf3,#1d0817);--ink:light-dark(#2b0c20,#fff4f9);--mut:light-dark(#664057,#eccfdf);
@@ -38,12 +38,9 @@ input,select{background:var(--campo);border-color:var(--borde)}
 .bar i{background:linear-gradient(90deg,#d0267c,#e9b25c)}
 .galeria img{background:var(--card)}
 
-/* Inicio: las prendas cuelgan detrás del vidrio */
 .hero{background:none;overflow:visible;color:var(--ink);border-radius:0;padding-bottom:0}
 .hero button{background:var(--card);color:var(--ink)}
-.rack{margin:14px -16px 0;width:calc(100% + 32px);max-width:none}
-.cristal{position:relative;margin-top:-13%;padding:14px 18px 16px;border-radius:26px;border:1px solid var(--line);box-shadow:var(--brillo);
-  background:light-dark(#ffffff80,#3a0d2b75);-webkit-backdrop-filter:blur(9px) saturate(1.5);backdrop-filter:blur(9px) saturate(1.5)}
+.cristal{position:relative;margin-top:24px;padding:14px 18px 16px;border-radius:26px;border:1px solid var(--line);box-shadow:var(--brillo);background:var(--card)}
 .cristal b{display:flex;align-items:center;justify-content:space-between;gap:12px;font:600 44px/1.15 "Playfair Display",Georgia,serif;color:var(--cifra)}
 .hero .cristal p{color:var(--ink)}.hero .cristal .ojo{background:none}.cristal span{display:inline}
 
@@ -58,8 +55,8 @@ nav .barra{width:100%;border-radius:20px;margin-bottom:10px;color:#2b0c20;border
 #toast.bad{background:#7d1624}#toast.alto{bottom:calc(164px + env(safe-area-inset-bottom,0px))}
 
 /* Si el celular no puede desenfocar, o la persona pidió menos transparencia: casi sólido */
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--barra:light-dark(#fff3f8f7,#35102af7)}.cristal{background:light-dark(#fff3f8e6,#3a0d2be6)}}
-@media (prefers-reduced-transparency:reduce){:root{--barra:light-dark(#fff3f8,#35102a);--card:light-dark(#fff8fb,#3a1a30)}.cristal{background:var(--card)}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--barra:light-dark(#fff3f8f7,#35102af7)}}
+@media (prefers-reduced-transparency:reduce){:root{--barra:light-dark(#fff3f8,#35102a);--card:light-dark(#fff8fb,#3a1a30)}}
 ::placeholder{color:var(--mut);opacity:1}
 .big button{min-height:118px}
 ::file-selector-button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--borde);border-radius:10px;padding:4px 10px;margin-right:10px}
@@ -84,4 +81,3 @@ main{padding-top:calc(20px + env(safe-area-inset-top,0px))}
 @keyframes entra{from{opacity:0;transform:scale(.7)}}
 @keyframes luz{from{opacity:1;transform:translateX(-90%)}to{opacity:1;transform:translateX(90%)}}
 @keyframes destello{0%,70%,100%{opacity:0;transform:scale(.3) rotate(-45deg)}35%{opacity:1;transform:scale(1) rotate(0)}}
-.rack{margin-top:22px}

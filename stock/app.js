@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222195353';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222195353';
-import { parts, suggest, real } from './precios.js?v=20261222195353';
+import * as db from './datos.js?v=20261222200133';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222200133';
+import { parts, suggest, real } from './precios.js?v=20261222200133';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -20,7 +20,7 @@ const TERMINA = {
   no: { txt: 'Sin redondear', nota: '' },
 };
 const PERIODOS = { 'Últimos 7 días': 7, 'Últimos 30 días': 30, 'Último año': 365, 'Todas las ventas': 36500 };
-const VERSION = '20261222195353'; // la pone publicar.sh
+const VERSION = '20261222200133'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -159,15 +159,13 @@ function desglose(x) {
 
 // Destellos sobre las estrellas que ya trae el logo: posición y tamaño en % del círculo.
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222195353" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222200133" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
 const V = {
   inicio() {
     const w = since(30).reduce((a, x) => a + parts(x).win, 0) - gastado(30), pa = porAgotarse(), n = S.items.reduce((a, p) => a + have(p.id), 0);
-    const rk = S.items.filter(p => have(p.id) > 0 && p.cat !== 'Accesorios').slice(0, 7);
-    return `<div class="hero"><div class="r"><button data-a="go" data-v="ajustes">Ajustes</button>${logo()}<button data-a="salir">Salir</button></div>
-    <svg class="rack" viewBox="70 0 460 150" aria-hidden="true"><path d="M0 18H600" stroke="#d9a94e" stroke-width="6" stroke-linecap="round"/>${rk.map((p, i) => `<g transform="translate(${300 - rk.length * 40 + i * 80} 26) scale(1.2)"><path d="M33 13Q33-6 33-6M20 14 33 4 47 14" fill="none" stroke="#f6d594" stroke-width="2"/><g transform="translate(-7 0)">${shape(p.cat, COL[p.color] || '#999')}</g></g>`).join('')}</svg><div class="cristal"><b>${tapado($$(w))} ${ojo()}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p></div></div>
+    return `<div class="hero"><div class="r"><button data-a="go" data-v="ajustes">Ajustes</button>${logo()}<button data-a="salir">Salir</button></div><div class="cristal"><b>${tapado($$(w))} ${ojo()}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p></div></div>
     ${f.salir ? `<div class="box" id="salir"><p><b>¿Cerrar la sesión de ${esc(S.yo.nombre)}?</b></p><p class="mut">Para volver a entrar vas a necesitar el correo y la clave.</p>${go_('nosalir', 'No, seguir aquí', 'alt')}${go_('logout', 'Sí, cerrar sesión')}</div>` : ''}
     <div class="big"><button class="p" data-a="go" data-v="vender">${ic('sell')}Vender</button><button data-a="go" data-v="ingresar">${ic('in')}Ingresar mercadería</button><button data-a="go" data-v="stock">${ic('find')}Buscar prenda</button><button data-a="go" data-v="ganancias">${ic('win')}Historial de ventas</button></div>
     ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(rrow).join('')}` : ''}
@@ -402,7 +400,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222195353');
+const informes = () => import('./informes.js?v=20261222200133');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar) {
   if (ocupado) return;
