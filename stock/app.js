@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222161039';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222161039';
-import { parts, suggest, real } from './precios.js?v=20261222161039';
+import * as db from './datos.js?v=20261222161556';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222161556';
+import { parts, suggest, real } from './precios.js?v=20261222161556';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -9,14 +9,15 @@ const num = s => Number(String(s ?? '').replace(/\D/g, '')) || 0;
 const dec = s => parseFloat(String(s).replace(',', '.')) || 0;
 const uuid = () => crypto.randomUUID();
 const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
-const TALLAS = { Vestidos: ['XS', 'S', 'M', 'L', 'XL'], 'Trajes de baño': ['S', 'M', 'L', 'XL'], Enteritos: ['XS', 'S', 'M', 'L', 'XL'], Tapados: ['XS', 'S', 'M', 'L', 'XL'], Accesorios: ['Única'] };
+const ROPA = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '1XL', '2XL', '3XL'];
+const TALLAS = { Vestidos: ROPA, 'Trajes de baño': ROPA, Enteritos: ROPA, Tapados: ROPA, Accesorios: ['Única', ...ROPA] };
 const CATS = Object.keys(TALLAS);
 const TERMINA = {
   990: { txt: 'En 990', nota: ' El precio termina en 990, por eso el % final puede subir un poco.' },
   cerrado: { txt: 'Precio cerrado', nota: ' El precio se cierra en miles, por eso el % final puede subir un poco.' },
   no: { txt: 'Sin redondear', nota: '' },
 };
-const VERSION = '20261222161039'; // la pone publicar.sh
+const VERSION = '20261222161556'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
