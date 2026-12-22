@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222211726';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222211726';
-import { parts, suggest, real } from './precios.js?v=20261222211726';
+import * as db from './datos.js?v=20261222211901';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222211901';
+import { parts, suggest, real } from './precios.js?v=20261222211901';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -23,7 +23,7 @@ const TERMINA = {
   no: { txt: 'Sin redondear', nota: '' },
 };
 const PERIODOS = { 'Últimos 7 días': 7, 'Últimos 30 días': 30, 'Último año': 365, 'Todas las ventas': 36500 };
-const VERSION = '20261222211726'; // la pone publicar.sh
+const VERSION = '20261222211901'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -115,7 +115,7 @@ const when = t => {
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
 // Ícono de cada tipo de prenda: web/tipo-*.webp
-const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222211726">`;
+const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222211901">`;
 const lista = (a, k, cur) => `<select id="${k}" data-k="${k}">${a.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
@@ -175,7 +175,7 @@ function desglose(x) {
 
 // Destellos sobre las estrellas que ya trae el logo: posición y tamaño en % del círculo.
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222211726" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222211901" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
 const V = {
@@ -421,7 +421,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222211726');
+const informes = () => import('./informes.js?v=20261222211901');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar) {
   if (ocupado) return;

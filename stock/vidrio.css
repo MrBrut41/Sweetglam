@@ -64,7 +64,7 @@ nav .barra{width:100%;border-radius:20px;margin-bottom:10px;color:#2b0c20;border
 /* En el iPhone la app instalada llega hasta debajo de la hora y la batería */
 main{padding-top:calc(20px + env(safe-area-inset-top,0px))}
 
-/* Logo de Inicio. Las animaciones son cortas, solo mueven transform y opacity, y después queda quieto. Al tocarlo brilla de nuevo. */
+/* Logo de Inicio. Las estrellas titilan siempre (así lo pidieron); la entrada y la luz pasan una vez, y la luz se repite al tocarlo. Solo se mueven transform y opacity. */
 /* Dos columnas laterales iguales: el logo queda al centro de la pantalla aunque los botones midan distinto */
 .hero .r{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start}
 .hero .r>:first-child{justify-self:start}.hero .r>:last-child{justify-self:end}
@@ -77,7 +77,7 @@ main{padding-top:calc(20px + env(safe-area-inset-top,0px))}
 .logo svg{position:absolute;aspect-ratio:1;translate:-50% -50%;opacity:0;fill:#fff;overflow:visible}
 .logo.entra{animation:entra .8s cubic-bezier(.2,.9,.3,1) both}
 .logo.brilla i::before{animation:luz 1.5s .6s ease-in-out both}
-.logo.brilla svg{animation:destello 1.7s ease-in-out 3}
+.logo svg{animation:destello 2.4s ease-in-out infinite}
 @keyframes entra{from{opacity:0;transform:scale(.7)}}
 @keyframes luz{from{opacity:1;transform:translateX(-90%)}to{opacity:1;transform:translateX(90%)}}
 @keyframes destello{0%,70%,100%{opacity:0;transform:scale(.3) rotate(-45deg)}35%{opacity:1;transform:scale(1) rotate(0)}}
