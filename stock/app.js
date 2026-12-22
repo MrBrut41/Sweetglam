@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222162349';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222162349';
-import { parts, suggest, real } from './precios.js?v=20261222162349';
+import * as db from './datos.js?v=20261222163021';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222163021';
+import { parts, suggest, real } from './precios.js?v=20261222163021';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -11,19 +11,19 @@ const uuid = () => crypto.randomUUID();
 const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
 const ROPA = ['XS', 'S', 'M', 'L', 'XL', '1XL', '2XL', '3XL'];
 const TALLAS = { Vestidos: ROPA, 'Trajes de baño': ROPA, Enteritos: ROPA, Tapados: ROPA, Accesorios: ['Única', ...ROPA] };
-const CATS = Object.keys(TALLAS);
+const CATS = Object.keys(TALLAS), MAX_FOTOS = 4;
 const TERMINA = {
   990: { txt: 'En 990', nota: ' El precio termina en 990, por eso el % final puede subir un poco.' },
   cerrado: { txt: 'Precio cerrado', nota: ' El precio se cierra en miles, por eso el % final puede subir un poco.' },
   no: { txt: 'Sin redondear', nota: '' },
 };
-const VERSION = '20261222162349'; // la pone publicar.sh
+const VERSION = '20261222163021'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
 let view = 'inicio';   // pantalla actual
 let f = {};            // lo que se está escribiendo en la pantalla actual
-let per = 30, undo = null, toastTimer, ocupado = false;
+let per = 30, undo = null, toastTimer, ocupado = false, preparando = 0;
 
 // ---------- Consultas sobre la copia en memoria ----------
 const item = id => S.items.find(p => p.id === id);
@@ -59,8 +59,8 @@ const colores = cur => paleta('set', c => c === cur);
 const marcados = () => Object.keys(f.cols).filter(c => f.cols[c].on);
 const variosColores = () => paleta('color', c => !!f.cols[c]?.on);
 const cantidades = (cat, c) => `<div class="q">${TALLAS[cat].map(z => `<div>${z}<span><button data-a="q" data-c="${esc(c)}" data-v="${z}" data-d="-1" aria-label="Quitar una ${z}">−</button>${f.cols[c].qty[z] || 0}<button data-a="q" data-c="${esc(c)}" data-v="${z}" data-d="1" aria-label="Agregar una ${z}">+</button></span></div>`).join('')}</div>`;
-const fig = p => p.foto
-  ? `<img class="th" alt="" loading="lazy" src="${esc(db.urlFoto(p.foto))}">`
+const fig = p => p.fotos[0]
+  ? `<img class="th" alt="" loading="lazy" src="${esc(db.urlFoto(p.fotos[0]))}">`
   : `<span class="th" style="flex:none;background:${tinte(p.color)}"><svg viewBox="0 0 80 104" aria-hidden="true">${shape(p.cat, COL[p.color] || '#999')}</svg></span>`;
 const prow = (p, a) => `<button class="row" data-a="${a}" data-v="${p.id}">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${sizesOf(p).filter(z => free(p.id, z) > 0).map(z => esc(z) + ' (' + free(p.id, z) + ')').join(', ') || 'Agotado'}</span></span><strong>${$$(p.price)}</strong></button>`;
 const srow = x => {
@@ -70,8 +70,9 @@ const srow = x => {
 const go_ = (a, txt, alt = '') => `<button class="go ${alt}" data-a="${a}">${txt}</button>`;
 const err_ = '<p class="err" id="err" role="alert"></p>';
 const ln = (a, b, c = '') => `<div class="l ${c}"><span>${a}</span><b>${b}</b></div>`;
-// o: donde se guarda la foto elegida (la prenda que se edita o uno de los colores que llegaron).
-const campoFoto = (o, actual, c = '') => `<label for="photo${esc(c)}">Foto (opcional)</label>${o.preview || actual ? `<img class="th" alt="Foto de la prenda" src="${esc(o.preview || db.urlFoto(actual))}" style="margin-bottom:8px">` : ''}<input id="photo${esc(c)}" data-c="${esc(c)}" type="file" accept="image/*">`;
+// o: donde se guardan las fotos elegidas (la prenda que se edita o uno de los colores que llegaron).
+// Cada foto es { ruta } si ya está subida, o { blob, preview } si falta subirla.
+const campoFotos = (o, c = '') => `<label for="photo${esc(c)}">Fotos (opcional, hasta ${MAX_FOTOS})</label>${o.fotos.length ? `<div class="fotos">${o.fotos.map((x, i) => `<div><img alt="Foto ${i + 1}" src="${esc(x.preview || db.urlFoto(x.ruta))}">${i ? `<button data-a="principal" data-c="${esc(c)}" data-i="${i}">Dejar principal</button>` : '<b>Principal</b>'}<button data-a="quitar" data-c="${esc(c)}" data-i="${i}">Quitar</button></div>`).join('')}</div>` : ''}${o.fotos.length < MAX_FOTOS ? `<input id="photo${esc(c)}" data-c="${esc(c)}" type="file" accept="image/*" multiple><p class="mut" style="margin-top:6px">${o.fotos.length ? 'Puedes agregar otra, como la espalda o un detalle.' : 'Parte por el frente: la primera es la que se ve en la lista.'}</p>` : ''}`;
 
 function desglose(x) {
   const r = parts(x), pc = real(S.cfg, r.win, r.cost, x.price - r.iva), neg = r.win < 0;
@@ -107,13 +108,13 @@ const V = {
   },
   ingresar() {
     const old = f.pid && item(f.pid);
-    f.cat ??= 'Vestidos'; f.doc ??= 'boleta'; f.cols ??= old ? { [old.color]: { on: true, qty: {}, op: uuid() } } : {};
+    f.cat ??= 'Vestidos'; f.doc ??= 'boleta'; f.cols ??= old ? { [old.color]: { on: true, qty: {}, fotos: [], op: uuid() } } : {};
     const cat = old ? old.cat : f.cat, cols = marcados();
     return top_('Ingresar mercadería') + (old
       ? `<div class="row">${fig(old)}<span><b>${esc(old.name)}</b><span class="mut">Se suma al stock que ya existe</span></span><button data-a="clear">Es otra</button></div>`
       : `<label for="cat" style="margin-top:0">Tipo de prenda</label>${lista(CATS, 'cat', f.cat)}<label for="name">Nombre</label><input id="name" maxlength="120" placeholder="Vestido largo satín" value="${esc(f.name)}"><label>¿En qué colores llegó?</label>${variosColores()}<p class="mut" style="margin-top:8px">Marca todos los que llegaron. Si la prenda mezcla varios colores, usa Estampado.</p>`) +
     (old ? `<label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, old.color)}`
-      : cols.map(c => `<div class="col"><h2><i style="background:${esc(fondo(c))}"></i>${esc(c)}</h2><label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, c)}${campoFoto(f.cols[c], null, c)}</div>`).join('')) +
+      : cols.map(c => `<div class="col"><h2><i style="background:${esc(fondo(c))}"></i>${esc(c)}</h2><label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, c)}${campoFotos(f.cols[c], c)}</div>`).join('')) +
     `    <label for="cost">¿Cuánto te costó cada una?</label><input id="cost" inputmode="numeric" placeholder="$10.000" value="${f.cost ? $$(num(f.cost)) : ''}">
     <label>¿Qué documento te dieron?</label>${chips(['boleta', 'factura', 'ninguno'], 'doc', f.doc, () => 0, x => x[0].toUpperCase() + x.slice(1))}
     <div class="two"><div><label for="pc">% de ganancia</label><input id="pc" inputmode="decimal"></div><div><label for="newp">Precio de venta</label><input id="newp" inputmode="numeric" value="${f.newp ? $$(num(f.newp)) : ''}"></div></div><p class="mut" style="margin-top:6px">Cambia cualquiera de los dos y el otro se calcula solo.${TERMINA[S.cfg.round].nota}</p><div id="calc"></div>${go_('add', 'Guardar en stock')}${err_}`;
@@ -124,16 +125,17 @@ const V = {
   prenda() {
     const p = item(f.pid), v = S.lots.filter(l => l.pid === p.id);
     return top_(p.name, 'stock') + `<div class="row">${fig(p)}<span><b>${esc(p.color)}</b><span class="mut">${esc(p.cat)}</span></span><strong>${$$(p.price)}</strong></div>
+    ${p.fotos.length ? `<div class="galeria">${p.fotos.map((x, i) => `<img alt="Foto ${i + 1} de ${p.fotos.length}" src="${esc(db.urlFoto(x))}">`).join('')}</div>` : ''}
     <label>Elige una talla</label>${chips(sizesOf(p), 'size', f.size, z => free(p.id, z) < 1, z => z + ' · ' + free(p.id, z))}
     ${go_('psell', 'Vender')}<label for="who">Reservar a nombre de</label><input id="who" maxlength="80" placeholder="Nombre de la clienta" value="${esc(f.who)}">${go_('res', 'Reservar', 'alt')}${err_}
-    ${go_('more', 'Llegaron más de esta', 'alt')}${go_('edit', 'Editar precio, nombre o foto', 'alt')}
+    ${go_('more', 'Llegaron más de esta', 'alt')}${go_('edit', 'Editar precio, nombre o fotos', 'alt')}
     <h2>Compras</h2>${v.map(l => `<div class="row"><span><b>${l.left ? `${l.left} en talla ${esc(l.size)}` : `Talla ${esc(l.size)}, agotada`}</b><span class="mut">${when(l.at)} · ${l.doc === 'ninguno' ? 'sin documento' : 'con ' + l.doc} · costó ${$$(l.cost)}</span></span><button data-a="fix" data-v="${l.id}">Corregir</button></div>`).join('')}
-    ${f.del ? `<div class="box"><p><b>¿Eliminar ${esc(p.name)}, ${esc(p.color.toLowerCase())}?</b></p><p class="mut">Se borra con todo su stock y su foto. No se puede deshacer.</p>${go_('nodel', 'No, dejarla', 'alt')}${go_('delok', 'Sí, eliminar', 'del')}</div>` : go_('del', 'Eliminar prenda', 'alt del')}`;
+    ${f.del ? `<div class="box"><p><b>¿Eliminar ${esc(p.name)}, ${esc(p.color.toLowerCase())}?</b></p><p class="mut">Se borra con todo su stock y sus fotos. No se puede deshacer.</p>${go_('nodel', 'No, dejarla', 'alt')}${go_('delok', 'Sí, eliminar', 'del')}</div>` : go_('del', 'Eliminar prenda', 'alt del')}`;
   },
   editar() {
     const p = item(f.pid);
-    f.name ??= p.name; f.color ??= p.color; f.edit ??= p.price;
-    return top_('Editar prenda', 'stock') + `<label for="edit" style="margin-top:0">Precio de venta</label><input id="edit" inputmode="numeric" value="${$$(num(f.edit))}"><label for="name">Nombre</label><input id="name" maxlength="120" value="${esc(f.name)}"><label>Color</label>${colores(f.color)}${campoFoto(f, p.foto)}${go_('saveitem', 'Guardar cambios')}${err_}`;
+    f.name ??= p.name; f.color ??= p.color; f.edit ??= p.price; f.fotos ??= p.fotos.map(ruta => ({ ruta }));
+    return top_('Editar prenda', 'stock') + `<label for="edit" style="margin-top:0">Precio de venta</label><input id="edit" inputmode="numeric" value="${$$(num(f.edit))}"><label for="name">Nombre</label><input id="name" maxlength="120" value="${esc(f.name)}"><label>Color</label>${colores(f.color)}${campoFotos(f)}${go_('saveitem', 'Guardar cambios')}${err_}`;
   },
   corregir() {
     const l = S.lots.find(l => l.id === f.lot), p = item(l.pid);
@@ -221,7 +223,7 @@ function draw() {
 }
 function redraw(foco) { const y = scrollY; draw(); scrollTo(0, y); if (foco) document.querySelector(foco)?.focus({ preventScroll: true }); }
 function go(v, nf = {}) {
-  if (nf !== f) for (const o of [f, ...Object.values(f.cols || {})]) if (o.preview) URL.revokeObjectURL(o.preview);
+  if (nf !== f) for (const o of [f, ...Object.values(f.cols || {})]) for (const x of o.fotos || []) if (x.preview) URL.revokeObjectURL(x.preview);
   $('#toast').hidden = true; // si no, tapa el botón de guardar
   f = nf; view = v; draw(); scrollTo(0, 0);
   if (location.hash.slice(1) !== v) location.hash = v;
@@ -269,9 +271,9 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-async function fotoFinal(o, actual) {
-  if (!o.blob) return actual ?? null;
-  return o.subida ??= await db.subirFoto(o.blob); // si se reintenta, no se sube de nuevo
+async function subirFotos(o) {
+  for (const x of o.fotos) x.ruta ??= await db.subirFoto(x.blob); // si se reintenta, no se suben de nuevo
+  return o.fotos.map(x => x.ruta);
 }
 const elegir = (id, o = {}) => { const p = item(id), z = sizesOf(p).filter(z => free(id, z) > 0); return { pid: id, op: uuid(), price: p.price, pay: 'Efectivo', size: z.length === 1 ? z[0] : null, ...o }; };
 
@@ -290,15 +292,21 @@ const A = {
     redraw(`[data-k="${k}"][data-v="${CSS.escape(v)}"],select[data-k="${k}"]`);
   },
   color(d) {
-    const c = f.cols[d.v] ??= { on: false, qty: {}, op: uuid() };
+    const c = f.cols[d.v] ??= { on: false, qty: {}, fotos: [], op: uuid() };
     c.on = !c.on;
     redraw(`[data-a=color][data-v="${CSS.escape(d.v)}"]`);
   },
+  quitar(d) {
+    const [x] = (d.c ? f.cols[d.c] : f).fotos.splice(d.i, 1);
+    if (x.preview) URL.revokeObjectURL(x.preview);
+    redraw();
+  },
+  principal(d) { const a = (d.c ? f.cols[d.c] : f).fotos; a.unshift(...a.splice(d.i, 1)); redraw(); },
   otro() { f.otro = true; f.otroNombre = ''; f.tono = null; f.hsv = { h: 0, s: 0, v: 1 }; redraw('#otroNombre'); },
   nocolor() { f.otro = false; redraw(); },
   addcolor() {
     const g = f, n = (g.otroNombre || '').trim().replace(/\s+/g, ' '), nombre = n.charAt(0).toUpperCase() + n.slice(1);
-    const marcar = c => { if (g.cols) (g.cols[c] ??= { qty: {}, op: uuid() }).on = true; else g.color = c; g.otro = false; };
+    const marcar = c => { if (g.cols) (g.cols[c] ??= { qty: {}, fotos: [], op: uuid() }).on = true; else g.color = c; g.otro = false; };
     if (!nombre) return err('Escribe el nombre del color.');
     const ya = Object.keys(COL).find(c => plano(c) === plano(nombre));
     if (ya) { marcar(ya); redraw(); return toast(`${ya} ya estaba en la lista. Quedó marcado.`); }
@@ -319,6 +327,7 @@ const A = {
   },
   add() {
     const g = f, antes = g.pid && { ...item(g.pid) }, cols = marcados(), llegaron = c => Object.values(g.cols[c].qty).reduce((a, b) => a + b, 0);
+    if (preparando) return err('Espera un momento, estoy preparando las fotos.');
     if (!g.pid && !(g.name || '').trim()) return err('Ponle un nombre a la prenda.');
     if (g.otro) return err('Termina de agregar el color nuevo, o toca Cancelar.');
     if (!cols.length) return err('Marca el color de la prenda.');
@@ -329,18 +338,18 @@ const A = {
     const compra = { p_costo: num(g.cost), p_documento: g.doc, p_precio: num(g.newp) };
     const tallas = c => Object.fromEntries(Object.entries(g.cols[c].qty).filter(x => x[1]));
     guardar(async () => {
-      if (antes) return db.rpc('ingresar', { p_ingreso: g.cols[cols[0]].op, p_prenda: antes.id, p_nombre: null, p_categoria: null, p_color: null, p_foto: null, p_cantidades: tallas(cols[0]), ...compra });
+      if (antes) return db.rpc('ingresar', { p_ingreso: g.cols[cols[0]].op, p_prenda: antes.id, p_nombre: null, p_categoria: null, p_color: null, p_fotos: [], p_cantidades: tallas(cols[0]), ...compra });
       const lista = [];
-      for (const c of cols) lista.push({ ingreso: g.cols[c].op, color: c, foto: await fotoFinal(g.cols[c]), cantidades: tallas(c) });
+      for (const c of cols) lista.push({ ingreso: g.cols[c].op, color: c, fotos: await subirFotos(g.cols[c]), cantidades: tallas(c) });
       await db.rpc('ingresar_colores', { p_colores: lista, p_nombre: g.name, p_categoria: g.cat, ...compra });
     }, {
       msg: `${cols.reduce((a, c) => a + llegaron(c), 0)} en stock`, luego: 'stock',
       deshacer: async () => {
         for (const c of cols) {
           await db.rpc('anular_ingreso', { p_ingreso: g.cols[c].op });
-          if (g.cols[c].subida) await db.borrarFoto(g.cols[c].subida);
+          await db.borrarFotos(g.cols[c].fotos.map(x => x.ruta));
         }
-        if (antes) await db.rpc('editar_prenda', { p_prenda: antes.id, p_nombre: antes.name, p_color: antes.color, p_precio: antes.price, p_foto: antes.foto });
+        if (antes) await db.rpc('editar_prenda', { p_prenda: antes.id, p_nombre: antes.name, p_color: antes.color, p_precio: antes.price, p_fotos: antes.fotos });
       },
     });
   },
@@ -354,21 +363,22 @@ const A = {
     guardar(() => db.rpc('reservar', { p_id: g.op, p_prenda: g.pid, p_talla: g.size, p_clienta: g.who }), { msg: 'Prenda reservada', luego: 'inicio', deshacer: () => db.rpc('soltar_reserva', { p_id: g.op }) });
   },
   saveitem() {
+    if (preparando) return err('Espera un momento, estoy preparando las fotos.');
     if (f.otro) return err('Termina de agregar el color nuevo, o toca Cancelar.');
     if (!(f.name || '').trim()) return err('Ponle un nombre a la prenda.');
     if (!num(f.edit)) return err('Escribe un precio.');
     const g = f, p = item(g.pid);
     guardar(async () => {
-      const foto = await fotoFinal(g, p.foto);
-      await db.rpc('editar_prenda', { p_prenda: p.id, p_nombre: g.name, p_color: g.color, p_precio: num(g.edit), p_foto: foto });
-      if (p.foto && foto !== p.foto) await db.borrarFoto(p.foto);
+      const fotos = await subirFotos(g);
+      await db.rpc('editar_prenda', { p_prenda: p.id, p_nombre: g.name, p_color: g.color, p_precio: num(g.edit), p_fotos: fotos });
+      await db.borrarFotos(p.fotos.filter(x => !fotos.includes(x)));
     }, { msg: 'Prenda actualizada', luego: 'stock' });
   },
   del() { f.del = true; redraw(); $('[data-a=delok]').scrollIntoView({ block: 'center' }); },
   nodel() { f.del = false; redraw(); },
   delok() {
     const id = f.pid;
-    guardar(async () => { const foto = await db.rpc('eliminar_prenda', { p_prenda: id }); if (foto) await db.borrarFoto(foto); }, { msg: 'Prenda eliminada', luego: 'stock' });
+    guardar(async () => { await db.borrarFotos(await db.rpc('eliminar_prenda', { p_prenda: id }) || []); }, { msg: 'Prenda eliminada', luego: 'stock' });
   },
   savelot() {
     if (String(f.left).trim() === '' || num(f.left) > 999) return err('Escribe cuántas quedan. Si no queda ninguna, pon 0.');
@@ -433,19 +443,28 @@ document.addEventListener('input', e => {
   else { f[i] = t.value; list(); }
 });
 // Las fotos se achican en el celular antes de subirlas, para gastar pocos datos y poco espacio.
+async function achicar(archivo) {
+  const b = await createImageBitmap(archivo), k = Math.min(1, 1200 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+  c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+  b.close();
+  return new Promise((ok, mal) => c.toBlob(x => x ? ok(x) : mal(), 'image/jpeg', .8));
+}
 document.addEventListener('change', async e => {
-  if (e.target.type !== 'file' || !e.target.files[0]) return;
-  const g = f, o = e.target.dataset.c ? f.cols[e.target.dataset.c] : f;
-  try {
-    const b = await createImageBitmap(e.target.files[0]), k = Math.min(1, 1200 / Math.max(b.width, b.height)), c = document.createElement('canvas');
-    c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
-    c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .8));
-    if (f !== g) return;
-    if (o.preview) URL.revokeObjectURL(o.preview);
-    Object.assign(o, { blob, subida: undefined, preview: URL.createObjectURL(blob) });
-    redraw();
-  } catch { err('No pude abrir esa foto. Prueba con otra.'); }
+  if (e.target.type !== 'file' || !e.target.files.length) return;
+  const g = f, o = e.target.dataset.c ? f.cols[e.target.dataset.c] : f, elegidas = [...e.target.files], caben = elegidas.slice(0, MAX_FOTOS - o.fotos.length);
+  let aviso = elegidas.length > caben.length ? `Caben hasta ${MAX_FOTOS} fotos. Las demás no se agregaron.` : '';
+  preparando++;
+  for (const a of caben) {
+    try {
+      const blob = await achicar(a);
+      if (f === g && o.fotos.length < MAX_FOTOS) o.fotos.push({ blob, preview: URL.createObjectURL(blob) });
+    } catch { aviso = 'No pude abrir una de las fotos. Prueba con otra.'; }
+  }
+  preparando--;
+  if (f !== g) return;
+  redraw();
+  if (aviso) toast(aviso, null, true);
 });
 addEventListener('hashchange', () => { const h = location.hash.slice(1) || 'inicio'; if (S && h !== view && V[h] && !INTERNAS.includes(h)) go(h); });
 // Al volver a la app se actualiza, por si se vendió algo desde otro celular.

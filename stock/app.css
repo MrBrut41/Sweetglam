@@ -41,3 +41,5 @@ nav button{flex:1;max-width:120px;background:none;padding:4px;font-size:13px;dis
 nav[hidden]{display:none}
 .col{border-top:1px solid var(--line);margin-top:22px}.col h2{display:flex;align-items:center;gap:10px;margin:18px 0 0}.col h2 i{width:24px;height:24px;border-radius:50%;border:1px solid var(--line)}
 .go.del{color:var(--bad)}.box .go.del{background:var(--bad);color:#fff}
+.fotos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.fotos div{display:grid;gap:6px;align-content:start;text-align:center;font-size:14px}.fotos img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px}.fotos b{min-height:44px;display:grid;place-items:center}
+.galeria{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:14px 0}.galeria img{flex:none;max-width:85%;height:320px;object-fit:contain;border-radius:18px;scroll-snap-align:start;background:var(--card)}
