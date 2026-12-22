@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222221823';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222221823';
-import { parts, suggest, real } from './precios.js?v=20261222221823';
+import * as db from './datos.js?v=20261222222017';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222222017';
+import { parts, suggest, real } from './precios.js?v=20261222222017';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -25,7 +25,7 @@ const TERMINA = {
 };
 const INFORMES = ['Ventas', 'Gastos', 'Stock']; // se marcan en cualquier combinación
 const RANGOS = ['Hoy', '7 días', 'Este mes', 'Mes pasado', '1 año', 'Todo', 'Elegir fechas']; // periodos de un informe
-const VERSION = '20261222221823'; // la pone publicar.sh
+const VERSION = '20261222222017'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -63,6 +63,7 @@ function ordenarCarros() {
     if (!C?.lista?.length) { C = { lista: [] }; nuevoCarro(); }
   }
   for (const c of C.lista) {
+    if (!S.cfg.formal && TARJETA.includes(c.pay)) c.pay = 'Efectivo';
     c.items = c.items.filter(x => item(x.pid) && !S.sales.some(v => v.id === x.op)); // si ya se vendió, sale del carrito
     for (const x of c.items) if (x.rid && !S.res.some(r => r.id === x.rid)) x.rid = null;
   }
@@ -84,7 +85,10 @@ const sizesOf = p => [...new Set([...TALLAS[p.cat], ...S.lots.filter(l => l.pid 
 const sinTalla = p => sizesOf(p).every(z => z === UNICA);
 const conTalla = (p, z) => esc(p.name) + (z === UNICA ? '' : ', ' + esc(z));
 const quedan = n => n > 1 ? `Quedan ${n}` : n === 1 ? 'Queda 1' : 'Agotado';
-const feeOf = pay => pay === 'Débito' || pay === 'Crédito' ? S.cfg.fee : 0;
+const TARJETA = ['Débito', 'Crédito'];
+const feeOf = pay => TARJETA.includes(pay) ? S.cfg.fee : 0;
+// Las tarjetas se ven, pero quedan bloqueadas hasta que el negocio esté formalizado (Ajustes).
+const pagos = (k, cur) => chips(PAY, k, cur, x => !S.cfg.formal && TARJETA.includes(x)) + (S.cfg.formal ? '' : '<p class="mut" style="margin-top:8px">Débito y crédito se activan cuando el negocio esté formalizado.</p>');
 const base = () => S.cfg.mode === 'recargo' ? 'sobre el costo' : 'sobre la venta';
 const plano = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const find = (q, c) => S.items.filter(p => (!c || c === 'Todo' || p.cat === c) && plano(p.name + ' ' + p.color + ' ' + p.cat).includes(plano(q)));
@@ -134,7 +138,7 @@ const when = t => {
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
 // Ícono de cada tipo de prenda: web/tipo-*.webp
-const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222221823">`;
+const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222222017">`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
   ? `<div class="box"><label for="otroNombre" style="margin-top:0">Nombre del color</label><input id="otroNombre" maxlength="30" placeholder="Verde agua" value="${esc(f.otroNombre)}"><label>Toca el tono en la rueda</label><div class="rueda" id="rueda" tabindex="0" role="group" aria-label="Rueda de colores. Muévete con las flechas."><i></i><b></b></div><label for="brillo">Más oscuro o más claro</label><input id="brillo" type="range" min="0" max="100" value="${Math.round(f.hsv.v * 100)}"><div class="row muestra"><span class="th" style="flex:none"></span><span><b>Así se va a ver</b><span class="mut">Para café, burdeo o negro, baja la barra.</span></span></div>${err_}${go_('addcolor', 'Agregar color')}${go_('nocolor', 'Cancelar', 'alt')}</div>`
@@ -193,7 +197,7 @@ function desglose(x) {
 
 // Destellos sobre las estrellas que ya trae el logo: posición y tamaño en % del círculo.
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222221823" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222222017" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
 // Resumen y detalle de lo marcado en Informes. Va aparte para refrescarlo sin cerrar el calendario.
@@ -221,7 +225,7 @@ const V = {
     const w = since(30).reduce((a, x) => a + parts(x).win, 0) - gastado(30), pa = porAgotarse(), n = S.items.reduce((a, p) => a + have(p.id), 0);
     return `<div class="hero"><div class="r"><button data-a="go" data-v="ajustes">Ajustes</button>${logo()}<button data-a="salir">Salir</button></div><div class="cristal"><b>${tapado($$(w))} ${ojo()}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p></div></div>
     ${f.salir ? `<div class="box" id="salir"><p><b>¿Cerrar la sesión de ${esc(S.yo.nombre)}?</b></p><p class="mut">Para volver a entrar vas a necesitar el correo y la clave.</p>${go_('nosalir', 'No, seguir aquí', 'alt')}${go_('logout', 'Sí, cerrar sesión')}</div>` : ''}
-    <div class="big">${[['vender', 'Vender'], ['ingresar', 'Ingresar mercadería'], ['stock', 'Buscar prenda'], ['ganancias', 'Historial de ventas']].map(([v, t]) => `<button${v === 'vender' ? ' class="p"' : ''} data-a="go" data-v="${v}"><img alt="" width="96" height="96" src="inicio-${v}.webp?v=20261222221823">${t}</button>`).join('')}</div>
+    <div class="big">${[['vender', 'Vender'], ['ingresar', 'Ingresar mercadería'], ['stock', 'Buscar prenda'], ['ganancias', 'Historial de ventas']].map(([v, t]) => `<button${v === 'vender' ? ' class="p"' : ''} data-a="go" data-v="${v}"><img alt="" width="96" height="96" src="inicio-${v}.webp?v=20261222222017">${t}</button>`).join('')}</div>
     ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(rrow).join('')}` : ''}
     ${pa.length ? `<h2>Por agotarse</h2>${pa.slice(0, 3).map(arow).join('')}${pa.length > 3 ? go_('agotarse', `Ver las ${pa.length}`, 'alt') : ''}` : ''}
     <h2>Últimas ventas</h2>${S.sales.slice(0, 4).map(srow).join('') || '<p class="mut">Todavía no hay ventas.</p>'}`;
@@ -244,14 +248,14 @@ const V = {
     ${sinTalla(p) ? '' : `<label>Talla</label>${chips(sizesOf(p), 'size', f.size, z => f.rid ? z !== f.size : libre(p.id, z) < 1)}`}
     <label for="desc">Descuento (opcional)</label>${chips(['En pesos', 'En %'], 'dtipo', f.dtipo)}<input id="desc" inputmode="numeric" placeholder="${f.dtipo === 'En %' ? '10%' : '$0'}" style="margin-top:8px" value="${verDesc()}"><div id="calc"></div>${err_}
     ${go_('alcarro', ic('cart') + (C.lista.length > 1 ? `Agregar al carrito de ${esc(deQuien(mio))}` : 'Agregar al carrito'), 'alt')}
-    <h2>O vender solo esta</h2><label style="margin-top:0">¿Cómo paga?</label>${chips(PAY, 'pay', f.pay)}${go_('sell', 'Vender ahora')}`;
+    <h2>O vender solo esta</h2><label style="margin-top:0">¿Cómo paga?</label>${pagos('pay', f.pay)}${go_('sell', 'Vender ahora')}`;
   },
   carrito() {
     const c = carro();
     return top_('Carrito', 'vender') + quienes() + `<label for="clienta">Nombre de la clienta (opcional)</label><input id="clienta" maxlength="40" placeholder="${esc('Clienta ' + c.n)}" value="${esc(c.nombre)}">
     ${c.items.map((x, i) => { const p = item(x.pid), mal = !x.rid && choque(x.pid, x.size); return `<div class="row">${fig(p)}<span><b>${conTalla(p, x.size)}</b><span class="mut">${esc(p.color)} · ${$$(num(x.price))}${x.base > x.price ? ` (descuento ${$$(x.base - x.price)})` : ''}</span>${mal ? `<span class="aviso">${esc(mal)}</span>` : ''}</span><button data-a="sacar" data-i="${i}">Quitar</button></div>`; }).join('') || '<p class="mut" style="padding:20px 0">Este carrito está vacío.</p>'}
     ${go_('masprendas', c.items.length ? 'Agregar otra prenda' : 'Buscar prendas', 'alt')}
-    ${c.items.length ? `<label>¿Cómo paga?</label>${chips(PAY, 'cpay', c.pay)}<div id="calc"></div>${err_}${go_('venderCarro', c.items.length === 1 ? 'Vender' : `Vender las ${c.items.length} prendas`)}` : ''}
+    ${c.items.length ? `<label>¿Cómo paga?</label>${pagos('cpay', c.pay)}<div id="calc"></div>${err_}${go_('venderCarro', c.items.length === 1 ? 'Vender' : `Vender las ${c.items.length} prendas`)}` : ''}
     ${c.items.length || C.lista.length > 1 ? go_('botarCarro', 'Borrar este carrito', 'alt del') : ''}`;
   },
   venta() {
@@ -339,7 +343,7 @@ const V = {
     ${CATS.map((k, i) => `<label for="pct${i}">${k} (%)</label><input id="pct${i}" data-cat="${k}" inputmode="numeric" value="${c.pct[k]}">`).join('')}<div id="calc"></div>
     <label>¿Cómo terminan los precios?</label>${chips(Object.keys(TERMINA), 'round', c.round, () => 0, x => TERMINA[x].txt)}<p class="mut" style="margin-top:8px">Precio cerrado es en miles exactos, como $17.000.</p>
     <label for="fee">Comisión de la máquina (%)</label><input id="fee" inputmode="decimal" value="${String(c.fee).replace('.', ',')}"><p class="mut">Pon la que cobre su máquina. Con 0 no se descuenta nada.</p>
-    <label>¿El negocio ya está formalizado?</label>${chips(['Todavía no', 'Sí, con IVA'], 'formal', c.formal ? 'Sí, con IVA' : 'Todavía no')}<p class="mut" style="margin-top:8px">Con IVA, los precios nuevos y las próximas ventas descuentan el 19%. Lo ya vendido no cambia.</p>
+    <label>¿El negocio ya está formalizado?</label>${chips(['Todavía no', 'Sí, con IVA'], 'formal', c.formal ? 'Sí, con IVA' : 'Todavía no')}<p class="mut" style="margin-top:8px">Con IVA, los precios nuevos y las próximas ventas descuentan el 19%. Lo ya vendido no cambia. También se activan débito y crédito al vender.</p>
     ${go_('savecfg', 'Guardar ajustes')}${err_}
     <h2>Respaldo</h2><p class="mut">Es una copia para recuperar los datos si algo falla, no para leerla. Las fotos no van incluidas.</p>${go_('backup', 'Descargar respaldo', 'alt')}
     <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · administración</p>${go_('logout', 'Cerrar sesión', 'alt')}<p class="mut" style="margin-top:24px;text-align:center">Versión ${NUMERO}</p>`;
@@ -463,7 +467,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222221823');
+const informes = () => import('./informes.js?v=20261222222017');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar, nombre = 'respaldo') {
   if (ocupado) return;
