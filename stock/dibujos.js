@@ -15,16 +15,22 @@ export const ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 const SH = {
   Vestidos: 'M30 16 35 29Q40 34 45 29L50 16 53 17 51 42Q67 68 71 93 40 102 9 93 13 68 29 42L27 17Z',
   'Trajes de baño': 'M28 14 33 34Q40 42 47 34L52 14 55 15 56 48Q54 62 62 74 48 78 43 92L37 92Q32 78 18 74 26 62 24 48L25 15Z',
+  Enteritos: 'M29 14 34 26Q40 31 46 26L51 14 55 15 53 44 60 98H44L40 58 36 98H20L27 44 25 15Z',
+  Tapados: 'M30 14 40 22 50 14 60 19 72 66 63 69 57 46 60 98H20L23 46 17 69 8 66 20 19Z',
   Accesorios: 'M16 44H64L70 88Q40 94 10 88Z',
 };
 const SOMBRA = {
   Vestidos: 'M45 29 50 16 53 17 51 42Q67 68 71 93 58 97 46 98 52 66 43 42Z',
   'Trajes de baño': 'M47 34 52 14 55 15 56 48Q54 62 62 74 48 78 43 92 50 60 47 34Z',
+  Enteritos: 'M46 26 51 14 55 15 53 44 60 98H50L45 48Z',
+  Tapados: 'M40 22 50 14 60 19 72 66 63 69 57 46 60 98H40Z',
   Accesorios: 'M46 44H64L70 88Q60 91 50 91Z',
 };
 const DETALLE = {
   Vestidos: '<path d="M29 42Q40 46 51 42L51.500 46Q40 50 28.500 46Z" fill="#f6d594"/>',
   'Trajes de baño': '',
+  Enteritos: '<path d="M27 43H53L53.400 47.500H26.500Z" fill="#f6d594"/>',
+  Tapados: '<path d="M30 14 40 42 50 14" fill="none" stroke="#000" stroke-opacity=".3" stroke-width="2"/><circle cx="36" cy="54" r="2.200" fill="#f6d594"/><circle cx="36" cy="68" r="2.200" fill="#f6d594"/>',
   Accesorios: '<path d="M26 44Q28 18 40 18T54 44" fill="none" stroke="#d9a94e" stroke-width="4"/><circle cx="40" cy="58" r="4" fill="#f6d594"/>',
 };
 export const shape = (cat, c) => `<path d="${SH[cat]}" fill="${c}"/><path d="${SOMBRA[cat]}" fill="#000" opacity=".16"/>${DETALLE[cat]}`;

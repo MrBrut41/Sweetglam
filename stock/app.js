@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222154853';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222154853';
-import { parts, suggest, real } from './precios.js?v=20261222154853';
+import * as db from './datos.js?v=20261222161039';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222161039';
+import { parts, suggest, real } from './precios.js?v=20261222161039';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -9,14 +9,14 @@ const num = s => Number(String(s ?? '').replace(/\D/g, '')) || 0;
 const dec = s => parseFloat(String(s).replace(',', '.')) || 0;
 const uuid = () => crypto.randomUUID();
 const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
-const TALLAS = { Vestidos: ['XS', 'S', 'M', 'L', 'XL'], 'Trajes de baño': ['S', 'M', 'L', 'XL'], Accesorios: ['Única'] };
+const TALLAS = { Vestidos: ['XS', 'S', 'M', 'L', 'XL'], 'Trajes de baño': ['S', 'M', 'L', 'XL'], Enteritos: ['XS', 'S', 'M', 'L', 'XL'], Tapados: ['XS', 'S', 'M', 'L', 'XL'], Accesorios: ['Única'] };
 const CATS = Object.keys(TALLAS);
 const TERMINA = {
   990: { txt: 'En 990', nota: ' El precio termina en 990, por eso el % final puede subir un poco.' },
   cerrado: { txt: 'Precio cerrado', nota: ' El precio se cierra en miles, por eso el % final puede subir un poco.' },
   no: { txt: 'Sin redondear', nota: '' },
 };
-const VERSION = '20261222154853'; // la pone publicar.sh
+const VERSION = '20261222161039'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -47,6 +47,7 @@ const when = t => {
 // ---------- Piezas de pantalla ----------
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
+const lista = (a, k, cur) => `<select id="${k}" data-k="${k}">${a.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
   ? `<div class="box"><label for="otroNombre" style="margin-top:0">Nombre del color</label><input id="otroNombre" maxlength="30" placeholder="Verde agua" value="${esc(f.otroNombre)}"><label>Toca el tono en la rueda</label><div class="rueda" id="rueda" tabindex="0" role="group" aria-label="Rueda de colores. Muévete con las flechas."><i></i><b></b></div><label for="brillo">Más oscuro o más claro</label><input id="brillo" type="range" min="0" max="100" value="${Math.round(f.hsv.v * 100)}"><div class="row muestra"><span class="th" style="flex:none"></span><span><b>Así se va a ver</b><span class="mut">Para café, burdeo o negro, baja la barra.</span></span></div>${err_}${go_('addcolor', 'Agregar color')}${go_('nocolor', 'Cancelar', 'alt')}</div>`
@@ -109,7 +110,7 @@ const V = {
     const cat = old ? old.cat : f.cat, cols = marcados();
     return top_('Ingresar mercadería') + (old
       ? `<div class="row">${fig(old)}<span><b>${esc(old.name)}</b><span class="mut">Se suma al stock que ya existe</span></span><button data-a="clear">Es otra</button></div>`
-      : `<label style="margin-top:0">Tipo</label>${chips(CATS, 'cat', f.cat)}<label for="name">Nombre</label><input id="name" maxlength="120" placeholder="Vestido largo satín" value="${esc(f.name)}"><label>¿En qué colores llegó?</label>${variosColores()}<p class="mut" style="margin-top:8px">Marca todos los que llegaron. Si la prenda mezcla varios colores, usa Estampado.</p>`) +
+      : `<label for="cat" style="margin-top:0">Tipo de prenda</label>${lista(CATS, 'cat', f.cat)}<label for="name">Nombre</label><input id="name" maxlength="120" placeholder="Vestido largo satín" value="${esc(f.name)}"><label>¿En qué colores llegó?</label>${variosColores()}<p class="mut" style="margin-top:8px">Marca todos los que llegaron. Si la prenda mezcla varios colores, usa Estampado.</p>`) +
     (old ? `<label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, old.color)}`
       : cols.map(c => `<div class="col"><h2><i style="background:${esc(fondo(c))}"></i>${esc(c)}</h2><label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, c)}${campoFoto(f.cols[c], null, c)}</div>`).join('')) +
     `    <label for="cost">¿Cuánto te costó cada una?</label><input id="cost" inputmode="numeric" placeholder="$10.000" value="${f.cost ? $$(num(f.cost)) : ''}">
@@ -117,7 +118,7 @@ const V = {
     <div class="two"><div><label for="pc">% de ganancia</label><input id="pc" inputmode="decimal"></div><div><label for="newp">Precio de venta</label><input id="newp" inputmode="numeric" value="${f.newp ? $$(num(f.newp)) : ''}"></div></div><p class="mut" style="margin-top:6px">Cambia cualquiera de los dos y el otro se calcula solo.${TERMINA[S.cfg.round].nota}</p><div id="calc"></div>${go_('add', 'Guardar en stock')}${err_}`;
   },
   stock() {
-    return top_('Buscar prenda') + `<input id="q" type="search" placeholder="Nombre, color o tipo" aria-label="Buscar prenda" value="${esc(f.q)}"><div style="height:12px"></div>${chips(['Todo', ...CATS], 'fc', f.fc || 'Todo')}<div id="list"></div>`;
+    return top_('Buscar prenda') + `<input id="q" type="search" placeholder="Nombre, color o tipo" aria-label="Buscar prenda" value="${esc(f.q)}"><label for="fc">Tipo de prenda</label>${lista(['Todo', ...CATS], 'fc', f.fc || 'Todo')}<div id="list"></div>`;
   },
   prenda() {
     const p = item(f.pid), v = S.lots.filter(l => l.pid === p.id);
@@ -285,7 +286,7 @@ const A = {
     } else if (k === 'round') f.cfg.round = v;
     else if (k === 'formal') f.cfg.formal = v !== 'Todavía no';
     else { f[k] = v; if (k === 'cat') { for (const c in f.cols) f.cols[c].qty = {}; f.pct = null; } }
-    redraw(`[data-k="${k}"][data-v="${CSS.escape(v)}"]`);
+    redraw(`[data-k="${k}"][data-v="${CSS.escape(v)}"],select[data-k="${k}"]`);
   },
   color(d) {
     const c = f.cols[d.v] ??= { on: false, qty: {}, op: uuid() };
@@ -421,6 +422,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target, i = t.id;
+  if (t.tagName === 'SELECT') return A.set({ k: t.dataset.k, v: t.value });
   if (t.type === 'file' || ['mail', 'pass'].includes(i)) return;
   if (['price', 'cost', 'newp', 'edit'].includes(i)) { const n = num(t.value); f[i] = n; t.value = n ? $$(n) : ''; if (i === 'newp') f.manual = true; calc(); }
   else if (i === 'pc') { f.pct = Math.min(S.cfg.mode === 'margen' ? 95 : 900, Math.max(0, dec(t.value))); f.manual = false; calc(); }
