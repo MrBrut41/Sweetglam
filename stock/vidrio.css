@@ -106,3 +106,7 @@ html{scroll-padding:100px 0 110px}
 
 /* Accesorios: solo la cantidad, sin talla */
 .q.sola{max-width:190px}.q.sola button{width:48px}.cuantas{font-size:19px;font-weight:700;margin-top:16px}
+
+/* Informes: separa las ventas de los costos */
+.box hr{border:0;border-top:1px solid var(--borde);margin:10px 0}
+.box .l span{min-width:0}.box .l b{flex:none}

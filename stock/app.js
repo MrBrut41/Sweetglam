@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222213756';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222213756';
-import { parts, suggest, real } from './precios.js?v=20261222213756';
+import * as db from './datos.js?v=20261222220129';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222220129';
+import { parts, suggest, real } from './precios.js?v=20261222220129';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -8,7 +8,7 @@ const $$ = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('e
 const num = s => Number(String(s ?? '').replace(/\D/g, '')) || 0;
 const dec = s => parseFloat(String(s).replace(',', '.')) || 0;
 const uuid = () => crypto.randomUUID();
-const NUMERO = '0.9.1'; // la que se ve en Ajustes: subirla en cada publicación
+const NUMERO = '0.9.2'; // la que se ve en Ajustes: subirla en cada publicación
 const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
 const ROPA = ['XS', 'S', 'M', 'L', 'XL', '1XL', '2XL', '3XL'];
 const NUMEROS = Array.from({ length: 13 }, (_, i) => String(32 + i)); // del 32 al 44
@@ -23,8 +23,8 @@ const TERMINA = {
   cerrado: { txt: 'Precio cerrado', nota: ' El precio se cierra en miles, por eso el % final puede subir un poco.' },
   no: { txt: 'Sin redondear', nota: '' },
 };
-const PERIODOS = { 'Últimos 7 días': 7, 'Últimos 30 días': 30, 'Último año': 365, 'Todas las ventas': 36500 };
-const VERSION = '20261222213756'; // la pone publicar.sh
+const RANGOS = ['Hoy', '7 días', 'Este mes', 'Mes pasado', '1 año', 'Todo']; // periodos de un informe
+const VERSION = '20261222220129'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -92,6 +92,18 @@ const since = (d, a = S.sales) => {
   const n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate() - d + 1).getTime();
   return a.filter(x => x.at >= t).sort((a, b) => b.at - a.at);
 };
+// Desde y hasta cuándo (sin incluirlo) va cada periodo de un informe.
+function rango(k) {
+  const n = new Date(), a = n.getFullYear(), m = n.getMonth(), d = n.getDate(), t = (...x) => new Date(...x).getTime(), fin = t(a, m, d + 1);
+  return { Hoy: [t(a, m, d), fin], '7 días': [t(a, m, d - 6), fin], 'Este mes': [t(a, m, 1), fin], 'Mes pasado': [t(a, m - 1, 1), t(a, m, 1)], '1 año': [t(a, m, d - 364), fin], Todo: [0, fin] }[k];
+}
+// Lo que trae el informe elegido. La pantalla, el PDF y el Excel parten de aquí.
+function informe() {
+  const [desde, hasta] = rango(f.rango), dia = t => new Date(t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' }), fin = dia(hasta - 1);
+  const de = a => a.filter(x => x.at >= desde && x.at < hasta).sort((a, b) => b.at - a.at);
+  return { que: f.que, desde, hasta, costos: ver, ventas: de(S.sales), gastos: de(S.gastos),
+    periodo: !desde ? `hasta el ${fin}` : dia(desde) === fin ? `del ${fin}` : `del ${dia(desde)} al ${fin}` };
+}
 const gastado = d => since(d, S.gastos).reduce((a, g) => a + g.monto, 0);
 // Tallas que se vendieron hace poco y de las que queda una o ninguna libre. Primero las que más se venden.
 function porAgotarse() {
@@ -116,8 +128,7 @@ const when = t => {
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
 // Ícono de cada tipo de prenda: web/tipo-*.webp
-const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222213756">`;
-const lista = (a, k, cur) => `<select id="${k}" data-k="${k}">${a.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222220129">`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
   ? `<div class="box"><label for="otroNombre" style="margin-top:0">Nombre del color</label><input id="otroNombre" maxlength="30" placeholder="Verde agua" value="${esc(f.otroNombre)}"><label>Toca el tono en la rueda</label><div class="rueda" id="rueda" tabindex="0" role="group" aria-label="Rueda de colores. Muévete con las flechas."><i></i><b></b></div><label for="brillo">Más oscuro o más claro</label><input id="brillo" type="range" min="0" max="100" value="${Math.round(f.hsv.v * 100)}"><div class="row muestra"><span class="th" style="flex:none"></span><span><b>Así se va a ver</b><span class="mut">Para café, burdeo o negro, baja la barra.</span></span></div>${err_}${go_('addcolor', 'Agregar color')}${go_('nocolor', 'Cancelar', 'alt')}</div>`
@@ -176,7 +187,7 @@ function desglose(x) {
 
 // Destellos sobre las estrellas que ya trae el logo: posición y tamaño en % del círculo.
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222213756" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222220129" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
 const V = {
@@ -184,7 +195,7 @@ const V = {
     const w = since(30).reduce((a, x) => a + parts(x).win, 0) - gastado(30), pa = porAgotarse(), n = S.items.reduce((a, p) => a + have(p.id), 0);
     return `<div class="hero"><div class="r"><button data-a="go" data-v="ajustes">Ajustes</button>${logo()}<button data-a="salir">Salir</button></div><div class="cristal"><b>${tapado($$(w))} ${ojo()}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p></div></div>
     ${f.salir ? `<div class="box" id="salir"><p><b>¿Cerrar la sesión de ${esc(S.yo.nombre)}?</b></p><p class="mut">Para volver a entrar vas a necesitar el correo y la clave.</p>${go_('nosalir', 'No, seguir aquí', 'alt')}${go_('logout', 'Sí, cerrar sesión')}</div>` : ''}
-    <div class="big">${[['vender', 'Vender'], ['ingresar', 'Ingresar mercadería'], ['stock', 'Buscar prenda'], ['ganancias', 'Historial de ventas']].map(([v, t]) => `<button${v === 'vender' ? ' class="p"' : ''} data-a="go" data-v="${v}"><img alt="" width="96" height="96" src="inicio-${v}.webp?v=20261222213756">${t}</button>`).join('')}</div>
+    <div class="big">${[['vender', 'Vender'], ['ingresar', 'Ingresar mercadería'], ['stock', 'Buscar prenda'], ['ganancias', 'Historial de ventas']].map(([v, t]) => `<button${v === 'vender' ? ' class="p"' : ''} data-a="go" data-v="${v}"><img alt="" width="96" height="96" src="inicio-${v}.webp?v=20261222220129">${t}</button>`).join('')}</div>
     ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(rrow).join('')}` : ''}
     ${pa.length ? `<h2>Por agotarse</h2>${pa.slice(0, 3).map(arow).join('')}${pa.length > 3 ? go_('agotarse', `Ver las ${pa.length}`, 'alt') : ''}` : ''}
     <h2>Últimas ventas</h2>${S.sales.slice(0, 4).map(srow).join('') || '<p class="mut">Todavía no hay ventas.</p>'}`;
@@ -281,7 +292,7 @@ const V = {
     const m = PAY.map(p => [p, x.filter(v => v.pay === p).reduce((a, v) => a + v.price, 0)]).filter(v => v[1]), mx = Math.max(1, ...m.map(v => v[1]));
     const inv = S.lots.reduce((a, l) => a + l.left * l.cost, 0), lim = Date.now() - 60 * DAY;
     const old = S.items.filter(p => have(p.id) && !S.sales.some(v => v.pid === p.id && v.at > lim) && Math.min(...S.lots.filter(l => l.pid === p.id && l.left).map(l => l.at)) < lim);
-    return top_('Historial de ventas') + chips([1, 7, 30, 365], 'per', per, () => 0, d => d === 1 ? 'Hoy' : d === 365 ? '1 año' : d + ' días') + `<div class="box">${ln(cuantas(x), $$(s('price')), 'total')}</div>
+    return top_('Historial de ventas') + chips([1, 7, 30, 365], 'per', per, () => 0, d => d === 1 ? 'Hoy' : d === 365 ? '1 año' : d + ' días') + `<div class="box">${ln(cuantas(x), $$(s('price')), 'total')}</div>${go_('informes', ic('doc') + 'Informes', 'alt')}
     ${x.slice(0, f.todas ? x.length : 10).map(srow).join('') || '<p class="mut" style="padding:20px 0">No hay ventas en este periodo.</p>'}${x.length > 10 && !f.todas ? go_('todas', `Ver las ${prendas(x.length)}`, 'alt') : ''}
     <h2>Ganancia ${ojo()}</h2><div><div class="fig" ${ver && s('win') < ga ? 'style="color:var(--bad)"' : ''}>${tapado($$(s('win') - ga))}</div><p class="mut">${ver && x.length ? `${real(S.cfg, s('win') - ga, s('cost'), s('price') - s('iva'))}% ${base()}` : ''}</p></div>
     ${ver ? `<div class="box">${ln('Vendiste', $$(s('price')))}${ln('Te costó', $$(-s('cost')))}${s('iva') ? ln('IVA de la venta', $$(-s('iva'))) : ''}${s('fee') ? ln('Comisión de la máquina', $$(-s('fee'))) : ''}${ga ? ln('Gastos del negocio', $$(-ga)) : ''}</div>` : ''}${go_('gastos', 'Anotar o ver gastos', 'alt')}
@@ -289,8 +300,29 @@ const V = {
     <h2>Plata en ropa: ${tapado($$(inv))}</h2><p class="mut">Lo que costaron las prendas que siguen en stock.</p>
     ${old.length ? `<h2>Más de 60 días sin venderse</h2>${old.map(p => prow(p, 'open')).join('')}` : ''}`;
   },
+  informes() {
+    f.que ??= 'Ventas'; f.rango ??= 'Este mes';
+    const { ventas, gastos, periodo } = informe(), s = k => ventas.reduce((a, v) => a + parts(v)[k], 0), ga = gastos.reduce((a, g) => a + g.monto, 0);
+    const sumas = (nombres, a, k, monto) => nombres.map(n => [n, a.filter(x => x[k] === n).reduce((t, x) => t + x[monto], 0)]).filter(x => x[1]).map(x => ln(x[0], $$(x[1]))).join('');
+    const stock = S.items.filter(p => have(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'es') || a.color.localeCompare(b.color, 'es')), costo = (id = null) => S.lots.reduce((a, l) => a + (!id || l.pid === id ? l.left * l.cost : 0), 0);
+    const [resumen, filas, nada] = {
+      Ventas: () => [ln(cuantas(ventas), $$(total(ventas)), 'total') + sumas(PAY, ventas, 'pay', 'price')
+        + (ver ? `<hr>${ln('Te costó', $$(-s('cost')))}${s('iva') ? ln('IVA de la venta', $$(-s('iva'))) : ''}${s('fee') ? ln('Comisión de la máquina', $$(-s('fee'))) : ''}${ga ? ln('Gastos del negocio', $$(-ga)) : ''}${ln('Ganancia', $$(s('win') - ga), 'total')}` : ''),
+      ventas.map(srow), 'No hay ventas en este periodo.'],
+      Gastos: () => [ln(`${gastos.length} ${gastos.length === 1 ? 'gasto' : 'gastos'}`, $$(ga), 'total') + sumas([...new Set(gastos.map(g => g.tipo))], gastos, 'tipo', 'monto'),
+        gastos.map(g => `<div class="row"><span><b>${esc(g.detalle || g.tipo)}</b><span class="mut">${when(g.at)}${g.detalle ? ' · ' + esc(g.tipo) : ''}</span></span><strong>${$$(g.monto)}</strong></div>`), 'No hay gastos en este periodo.'],
+      Stock: () => [ln(prendas(stock.reduce((a, p) => a + have(p.id), 0)), '', 'total') + ln('Si se vende todo a su precio', $$(stock.reduce((a, p) => a + have(p.id) * p.price, 0))) + (S.res.length ? ln('Reservadas', S.res.length) : '') + (ver ? ln('Lo que costó', $$(costo())) : ''),
+        stock.map(p => `<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${sinTalla(p) ? quedan(have(p.id)) : sizesOf(p).filter(z => have(p.id, z)).map(z => `${esc(z)} (${have(p.id, z)})`).join(', ')}</span>${ver ? `<span class="mut">costó ${$$(costo(p.id))}</span>` : ''}</span><strong>${$$(p.price)}</strong></div>`), 'No hay prendas en stock.'],
+    }[f.que]();
+    return top_('Informes', 'ganancias') + `<label style="margin-top:0">¿Qué quieres ver?</label>${chips(['Ventas', 'Gastos', 'Stock'], 'que', f.que)}
+    ${f.que === 'Stock' ? '' : `<label>¿De cuándo?</label>${chips(RANGOS, 'rango', f.rango)}`}
+    <h2>${f.que} ${f.que === 'Gastos' ? '' : ojo()}</h2><p class="mut">${f.que === 'Stock' ? 'Lo que hay hoy.' : periodo[0].toUpperCase() + periodo.slice(1) + '.'}</p>
+    ${filas.length ? `<div class="box" id="resumen">${resumen}</div>
+    ${go_('pdf', 'Descargar en PDF')}${go_('excel', 'Descargar en Excel', 'alt')}${f.que === 'Gastos' ? '' : `<p class="mut" id="trae" style="margin-top:8px">${ver ? `El archivo sale con ${f.que === 'Stock' ? 'los costos' : 'costos y ganancias'}. Para sacarlos, cierra el ojito.` : `El archivo sale sin ${f.que === 'Stock' ? 'los costos' : 'costos ni ganancias'}. Para incluirlos, toca el ojito.`}</p>`}
+    <h2>Detalle</h2>${filas.slice(0, f.todas ? filas.length : 10).join('')}${filas.length > 10 && !f.todas ? go_('todas', `Ver los ${filas.length}`, 'alt') : ''}` : `<p class="mut" style="padding:20px 0">${nada}</p>`}`;
+  },
   ajustes() {
-    const c = f.cfg ??= structuredClone(S.cfg); f.dper ??= 'Últimos 30 días';
+    const c = f.cfg ??= structuredClone(S.cfg);
     return top_('Ajustes') + `<h2 style="margin-top:0">Porcentaje de ganancia</h2>
     <label>El porcentaje es</label>${chips(['recargo', 'margen'], 'mode', c.mode, () => 0, x => x === 'recargo' ? 'Sobre el costo' : 'Sobre la venta')}
     ${CATS.map((k, i) => `<label for="pct${i}">${k} (%)</label><input id="pct${i}" data-cat="${k}" inputmode="numeric" value="${c.pct[k]}">`).join('')}<div id="calc"></div>
@@ -298,14 +330,12 @@ const V = {
     <label for="fee">Comisión de la máquina (%)</label><input id="fee" inputmode="decimal" value="${String(c.fee).replace('.', ',')}"><p class="mut">Pon la que cobre su máquina. Con 0 no se descuenta nada.</p>
     <label>¿El negocio ya está formalizado?</label>${chips(['Todavía no', 'Sí, con IVA'], 'formal', c.formal ? 'Sí, con IVA' : 'Todavía no')}<p class="mut" style="margin-top:8px">Con IVA, los precios nuevos y las próximas ventas descuentan el 19%. Lo ya vendido no cambia.</p>
     ${go_('savecfg', 'Guardar ajustes')}${err_}
-    <h2>Descargar informe</h2><label for="dper" style="margin-top:0">Ventas que incluye el PDF</label>${lista(Object.keys(PERIODOS), 'dper', f.dper)}
-    ${go_('pdf', 'Descargar en PDF', 'alt')}${go_('excel', 'Descargar en Excel', 'alt')}<p class="mut" style="margin-top:8px">El Excel trae siempre todos los datos, en hojas separadas.</p>
     <h2>Respaldo</h2><p class="mut">Es una copia para recuperar los datos si algo falla, no para leerla. Las fotos no van incluidas.</p>${go_('backup', 'Descargar respaldo', 'alt')}
     <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · administración</p>${go_('logout', 'Cerrar sesión', 'alt')}<p class="mut" style="margin-top:24px;text-align:center">Versión ${NUMERO}</p>`;
   },
 };
 const NAV = [['inicio', 'Inicio', 'home'], ['vender', 'Vender', 'sell'], ['ingresar', 'Ingresar', 'in'], ['stock', 'Buscar', 'find'], ['ganancias', 'Historial', 'win']];
-const DE = { prenda: 'stock', editar: 'stock', corregir: 'stock', venta: 'ganancias', cambiar: 'ganancias', gastos: 'ganancias', carrito: 'vender', agotarse: 'inicio' }; // a qué sección pertenece cada pantalla interna
+const DE = { prenda: 'stock', editar: 'stock', corregir: 'stock', venta: 'ganancias', cambiar: 'ganancias', gastos: 'ganancias', informes: 'ganancias', carrito: 'vender', agotarse: 'inicio' }; // a qué sección pertenece cada pantalla interna
 const INTERNAS = Object.keys(DE); // no se abren por enlace
 
 function mensaje(html) { $('#nav').hidden = true; $('#app').innerHTML = `<div class="login"><img src="icon-192.png" alt="">${html}</div>`; }
@@ -422,16 +452,16 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222213756');
+const informes = () => import('./informes.js?v=20261222220129');
 // Prepara un archivo y lo baja al celular o computador.
-async function descargar(tipo, armar) {
+async function descargar(tipo, armar, nombre = 'respaldo') {
   if (ocupado) return;
   ocupado = true;
   err_limpiar();
   toast('Preparando el archivo…');
   try {
     const url = URL.createObjectURL(await armar());
-    Object.assign(document.createElement('a'), { href: url, download: `sweetglam-${new Date().toLocaleDateString('sv')}.${tipo}` }).click();
+    Object.assign(document.createElement('a'), { href: url, download: `sweetglam-${nombre.toLowerCase()}-${new Date().toLocaleDateString('sv')}.${tipo}` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 6e4);
     toast('Archivo listo. Búscalo en tus descargas.');
   } catch (e) { console.error(e); toast(/import|fetch|module/i.test(e.message) ? 'No se pudo preparar el archivo. Revisa internet e intenta de nuevo.' : e.message, null, true); }
@@ -616,7 +646,7 @@ const A = {
   ojo() { ver = !ver; redraw('.ojo'); },
   todas() { f.todas = true; redraw(); },
   mas() { f.mas = true; redraw('#abono'); },
-  agotarse: () => go('agotarse'), gastos: () => go('gastos'),
+  agotarse: () => go('agotarse'), informes: () => go('informes'), gastos: () => go('gastos'),
   addgasto() {
     if (!num(f.monto)) return err('Escribe cuánto gastaste.');
     if (!f.fecha || f.fecha > hoy()) return err('Revisa la fecha del gasto.');
@@ -628,11 +658,15 @@ const A = {
     const c = f.cfg;
     guardar(() => db.rpc('guardar_ajustes', { p_modo: c.mode, p_redondeo: c.round, p_comision: c.fee, p_formal: c.formal, p_pct: c.pct }), { msg: 'Ajustes guardados', luego: 'inicio' });
   },
-  pdf: () => descargar('pdf', async () => {
-    await recargar();
-    return (await informes()).pdf({ cuantas, ventas: since(PERIODOS[f.dper]), gastos: since(PERIODOS[f.dper], S.gastos), periodo: f.dper, tallas: sizesOf, items: S.items, lots: S.lots, res: S.res });
-  }),
-  excel: () => descargar('xlsx', async () => (await informes()).excel(await db.respaldo(), [UNICA, ...ROPA, ...NUMEROS])),
+  // El archivo trae lo mismo que se eligió en pantalla, con o sin costos según el ojito al momento de tocar.
+  pdf() {
+    const costos = ver;
+    descargar('pdf', async () => { await recargar(); return (await informes()).pdf({ ...informe(), costos, cuantas, tallas: sizesOf, items: S.items, lots: S.lots, res: S.res }); }, f.que);
+  },
+  excel() {
+    const i = informe();
+    descargar('xlsx', async () => (await informes()).excel(await db.respaldo(), [UNICA, ...ROPA, ...NUMEROS], i), f.que);
+  },
   backup: () => descargar('json', async () => new Blob([JSON.stringify(await db.respaldo(), null, 1)], { type: 'application/json' })),
   salir() { f.salir = true; redraw(); $('#salir').scrollIntoView({ block: 'nearest' }); }, nosalir() { f.salir = false; redraw(); },
   logout: () => db.salir(),
@@ -706,7 +740,7 @@ document.addEventListener('change', async e => {
 addEventListener('hashchange', () => { const h = location.hash.slice(1) || 'inicio'; if (S && h !== view && V[h] && !INTERNAS.includes(h)) go(h); });
 // Al volver a la app se actualiza, por si se vendió algo desde otro celular.
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden && ver) { ver = false; if (S && ['inicio', 'ganancias', 'prenda'].includes(view)) redraw(); }
+  if (document.hidden && ver) { ver = false; if (S && ['inicio', 'ganancias', 'prenda', 'informes'].includes(view)) redraw(); }
   if (document.hidden || !S || ocupado) return;
   buscarVersion();
   try { await recargar(); } catch { return; }

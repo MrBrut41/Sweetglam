@@ -8,6 +8,7 @@ export const tinte = c => `color-mix(in srgb,${c === 'Estampado' ? '#d92b84' : C
 
 const I = {
   ojo: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6', ojoNo: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M4 3l16 18',
+  doc: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7',
   cart: 'M3 4h3l2.4 11h9.8L20.5 7.5H7M10 20h.01M17 20h.01',
   home: 'M3 11 12 4l9 7v9h-6v-6H9v6H3z', sell: 'M4 4h9l8 8-9 9-8-8zM8.5 8.5h.01', in: 'M12 3v11m-5-5 5 5 5-5M4 20h16',
   find: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21', win: 'M4 20V10m6 10V4m6 16v-7m4 7H2',
