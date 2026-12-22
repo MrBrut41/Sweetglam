@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222200907';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222200907';
-import { parts, suggest, real } from './precios.js?v=20261222200907';
+import * as db from './datos.js?v=20261222202312';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222202312';
+import { parts, suggest, real } from './precios.js?v=20261222202312';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -20,7 +20,7 @@ const TERMINA = {
   no: { txt: 'Sin redondear', nota: '' },
 };
 const PERIODOS = { 'Últimos 7 días': 7, 'Últimos 30 días': 30, 'Último año': 365, 'Todas las ventas': 36500 };
-const VERSION = '20261222200907'; // la pone publicar.sh
+const VERSION = '20261222202312'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -109,7 +109,7 @@ const when = t => {
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
 // Ícono de cada tipo de prenda: web/tipo-*.webp
-const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222200907">`;
+const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222202312">`;
 const lista = (a, k, cur) => `<select id="${k}" data-k="${k}">${a.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
@@ -161,7 +161,7 @@ function desglose(x) {
 
 // Destellos sobre las estrellas que ya trae el logo: posición y tamaño en % del círculo.
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222200907" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222202312" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
 const V = {
@@ -233,7 +233,7 @@ const V = {
     <div class="two"><div><label for="pc">% de ganancia</label><input id="pc" inputmode="decimal"></div><div><label for="newp">Precio de venta</label><input id="newp" inputmode="numeric" value="${f.newp ? $$(num(f.newp)) : ''}"></div></div><p class="mut" style="margin-top:6px">Cambia cualquiera de los dos y el otro se calcula solo.${TERMINA[S.cfg.round].nota}</p><div id="calc"></div>${go_('add', 'Guardar en stock')}${err_}`;
   },
   stock() {
-    return top_('Buscar prenda') + `<input id="q" type="search" placeholder="Nombre, color o tipo" aria-label="Buscar prenda" value="${esc(f.q)}"><label for="fc">Tipo de prenda</label>${lista(['Todo', ...CATS], 'fc', f.fc || 'Todo')}<div id="list"></div>`;
+    return top_('Buscar prenda') + `<input id="q" type="search" placeholder="Nombre, color o tipo" aria-label="Buscar prenda" value="${esc(f.q)}"><div class="filtro" role="group" aria-label="Tipo de prenda">${CATS.map(c => `<button data-a="filtro" data-v="${c}" aria-pressed="${c === f.fc}">${icono(c)}${c}</button>`).join('')}</div><div id="list"></div>`;
   },
   prenda() {
     const p = item(f.pid), v = S.lots.filter(l => l.pid === p.id);
@@ -323,7 +323,7 @@ function list() {
   const l = $('#list');
   if (!l) return;
   const a = find(f.q, view === 'stock' ? f.fc : 0).filter(p => view === 'stock' || libre(p.id) > 0);
-  l.innerHTML = a.map(p => prow(p, { stock: 'open', cambiar: 'llevar' }[view] || 'pick')).join('') || `<p class="mut" style="padding:20px 0">${S.items.length ? 'No encontré esa prenda. Prueba con otra palabra.' : 'Todavía no hay prendas. Parte por "Ingresar mercadería".'}</p>`;
+  l.innerHTML = a.map(p => prow(p, { stock: 'open', cambiar: 'llevar' }[view] || 'pick')).join('') || `<p class="mut" style="padding:20px 0">${S.items.length ? f.fc && !plano(f.q) ? 'No hay prendas de este tipo. Toca el ícono de nuevo para verlas todas.' : 'No encontré esa prenda. Prueba con otra palabra.' : 'Todavía no hay prendas. Parte por "Ingresar mercadería".'}</p>`;
 }
 function pintarRueda() {
   const r = $('#rueda');
@@ -403,7 +403,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222200907');
+const informes = () => import('./informes.js?v=20261222202312');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar) {
   if (ocupado) return;
@@ -460,6 +460,7 @@ const A = {
     if (f.antes && f.antes !== d.v) { for (const c in f.cols) f.cols[c].qty = {}; f.pct = null; }
     f.cat = d.v; draw(); scrollTo(0, 0);
   },
+  filtro(d) { f.fc = f.fc === d.v ? '' : d.v; redraw(`[data-a=filtro][data-v="${d.v}"]`); }, // tocar el mismo ícono muestra todo
   color(d) {
     const c = f.cols[d.v] ??= { on: false, qty: {}, fotos: [], op: uuid() };
     c.on = !c.on;
