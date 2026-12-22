@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222152542';
-import { COL, fondo, ic, shape, tinte } from './dibujos.js?v=20261222152542';
-import { parts, suggest, real } from './precios.js?v=20261222152542';
+import * as db from './datos.js?v=20261222152723';
+import { COL, fondo, ic, shape, tinte } from './dibujos.js?v=20261222152723';
+import { parts, suggest, real } from './precios.js?v=20261222152723';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -16,7 +16,7 @@ const TERMINA = {
   cerrado: { txt: 'Precio cerrado', nota: ' El precio se cierra en miles, por eso el % final puede subir un poco.' },
   no: { txt: 'Sin redondear', nota: '' },
 };
-const VERSION = '20261222152542'; // la pone publicar.sh
+const VERSION = '20261222152723'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -86,7 +86,7 @@ const V = {
     const rk = S.items.filter(p => have(p.id) > 0 && p.cat !== 'Accesorios').slice(0, 7);
     return `<div class="hero"><div class="r"><h1 style="font-size:26px">Tiendita Sweetglam</h1><button data-a="go" data-v="ajustes">Ajustes</button></div><b>${$$(w)}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p>
     <svg class="rack" viewBox="0 0 600 150" aria-hidden="true"><path d="M20 18H580" stroke="#d9a94e" stroke-width="6" stroke-linecap="round"/>${rk.map((p, i) => `<g transform="translate(${300 - rk.length * 40 + i * 80} 26) scale(1.2)"><path d="M33 13Q33-6 33-6M20 14 33 4 47 14" fill="none" stroke="#f6d594" stroke-width="2"/><g transform="translate(-7 0)">${shape(p.cat, COL[p.color] || '#999')}</g></g>`).join('')}</svg></div>
-    <div class="big"><button class="p" data-a="go" data-v="vender">${ic('sell')}Vendí</button><button data-a="go" data-v="ingresar">${ic('in')}Llegó mercadería</button><button data-a="go" data-v="stock">${ic('find')}Buscar prenda</button><button data-a="go" data-v="ganancias">${ic('win')}Cuánto gané</button></div>
+    <div class="big"><button class="p" data-a="go" data-v="vender">${ic('sell')}Vendí</button><button data-a="go" data-v="ingresar">${ic('in')}Ingresar mercadería</button><button data-a="go" data-v="stock">${ic('find')}Buscar prenda</button><button data-a="go" data-v="ganancias">${ic('win')}Cuánto gané</button></div>
     ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(r => `<div class="row">${fig(item(r.pid))}<span><b>${esc(item(r.pid).name)}, ${esc(r.size)}</b><span class="mut">${esc(r.who)} · ${when(r.at)}</span></span><button data-a="resell" data-v="${r.id}">Vender</button><button data-a="unres" data-v="${r.id}">Soltar</button></div>`).join('')}` : ''}
     <h2>Últimas ventas</h2>${S.sales.slice(0, 4).map(srow).join('') || '<p class="mut">Todavía no hay ventas.</p>'}`;
   },
@@ -102,7 +102,7 @@ const V = {
     const old = f.pid && item(f.pid);
     f.cat ??= 'Vestidos'; f.doc ??= 'boleta'; f.cols ??= old ? { [old.color]: { on: true, qty: {}, op: uuid() } } : {};
     const cat = old ? old.cat : f.cat, cols = marcados();
-    return top_('Llegó mercadería') + (old
+    return top_('Ingresar mercadería') + (old
       ? `<div class="row">${fig(old)}<span><b>${esc(old.name)}</b><span class="mut">Se suma al stock que ya existe</span></span><button data-a="clear">Es otra</button></div>`
       : `<label style="margin-top:0">Tipo</label>${chips(CATS, 'cat', f.cat)}<label for="name">Nombre</label><input id="name" maxlength="120" placeholder="Vestido largo satín" value="${esc(f.name)}"><label>¿En qué colores llegó?</label>${variosColores()}<p class="mut" style="margin-top:8px">Marca todos los que llegaron. Si la prenda mezcla varios colores, usa Estampado, el último.</p>`) +
     (old ? `<label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, old.color)}`
@@ -120,7 +120,8 @@ const V = {
     <label>Elige una talla</label>${chips(sizesOf(p), 'size', f.size, z => free(p.id, z) < 1, z => z + ' · ' + free(p.id, z))}
     ${go_('psell', 'Vender')}<label for="who">Reservar a nombre de</label><input id="who" maxlength="80" placeholder="Nombre de la clienta" value="${esc(f.who)}">${go_('res', 'Reservar', 'alt')}${err_}
     ${go_('more', 'Llegaron más de esta', 'alt')}${go_('edit', 'Editar precio, nombre o foto', 'alt')}
-    <h2>Compras</h2>${v.map(l => `<div class="row"><span><b>${l.left ? `${l.left} en talla ${esc(l.size)}` : `Talla ${esc(l.size)}, agotada`}</b><span class="mut">${when(l.at)} · ${l.doc === 'ninguno' ? 'sin documento' : 'con ' + l.doc} · costó ${$$(l.cost)}</span></span><button data-a="fix" data-v="${l.id}">Corregir</button></div>`).join('')}`;
+    <h2>Compras</h2>${v.map(l => `<div class="row"><span><b>${l.left ? `${l.left} en talla ${esc(l.size)}` : `Talla ${esc(l.size)}, agotada`}</b><span class="mut">${when(l.at)} · ${l.doc === 'ninguno' ? 'sin documento' : 'con ' + l.doc} · costó ${$$(l.cost)}</span></span><button data-a="fix" data-v="${l.id}">Corregir</button></div>`).join('')}
+    ${f.del ? `<div class="box"><p><b>¿Eliminar ${esc(p.name)}, ${esc(p.color.toLowerCase())}?</b></p><p class="mut">Se borra con todo su stock y su foto. No se puede deshacer.</p>${go_('nodel', 'No, dejarla', 'alt')}${go_('delok', 'Sí, eliminar', 'del')}</div>` : go_('del', 'Eliminar prenda', 'alt del')}`;
   },
   editar() {
     const p = item(f.pid);
@@ -160,7 +161,7 @@ const V = {
     <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · administración</p>${go_('logout', 'Cerrar sesión', 'alt')}`;
   },
 };
-const NAV = [['inicio', 'Inicio', 'home'], ['vender', 'Vendí', 'sell'], ['ingresar', 'Llegó', 'in'], ['stock', 'Buscar', 'find'], ['ganancias', 'Gané', 'win']];
+const NAV = [['inicio', 'Inicio', 'home'], ['vender', 'Vendí', 'sell'], ['ingresar', 'Ingresar', 'in'], ['stock', 'Buscar', 'find'], ['ganancias', 'Gané', 'win']];
 const INTERNAS = ['prenda', 'editar', 'corregir']; // necesitan una prenda elegida, no se abren por enlace
 
 function mensaje(html) { $('#nav').hidden = true; $('#app').innerHTML = `<div class="login"><img src="icon-192.png" alt="">${html}</div>`; }
@@ -187,7 +188,7 @@ function list() {
   const l = $('#list');
   if (!l) return;
   const a = find(f.q, view === 'stock' ? f.fc : 0).filter(p => view === 'stock' || free(p.id) > 0);
-  l.innerHTML = a.map(p => prow(p, view === 'stock' ? 'open' : 'pick')).join('') || `<p class="mut" style="padding:20px 0">${S.items.length ? 'No encontré esa prenda. Prueba con otra palabra.' : 'Todavía no hay prendas. Parte por "Llegó mercadería".'}</p>`;
+  l.innerHTML = a.map(p => prow(p, view === 'stock' ? 'open' : 'pick')).join('') || `<p class="mut" style="padding:20px 0">${S.items.length ? 'No encontré esa prenda. Prueba con otra palabra.' : 'Todavía no hay prendas. Parte por "Ingresar mercadería".'}</p>`;
 }
 function draw() {
   // Otro celular pudo borrar lo que se estaba mirando.
@@ -328,6 +329,12 @@ const A = {
       await db.rpc('editar_prenda', { p_prenda: p.id, p_nombre: g.name, p_color: g.color, p_precio: num(g.edit), p_foto: foto });
       if (p.foto && foto !== p.foto) await db.borrarFoto(p.foto);
     }, { msg: 'Prenda actualizada', luego: 'stock' });
+  },
+  del() { f.del = true; redraw(); $('[data-a=delok]').scrollIntoView({ block: 'center' }); },
+  nodel() { f.del = false; redraw(); },
+  delok() {
+    const id = f.pid;
+    guardar(async () => { const foto = await db.rpc('eliminar_prenda', { p_prenda: id }); if (foto) await db.borrarFoto(foto); }, { msg: 'Prenda eliminada', luego: 'stock' });
   },
   savelot() {
     if (String(f.left).trim() === '' || num(f.left) > 999) return err('Escribe cuántas quedan. Si no queda ninguna, pon 0.');
