@@ -23,7 +23,7 @@ main{max-width:640px;margin:auto;padding:20px 16px 170px}
 .top{display:flex;align-items:center;gap:12px;margin-bottom:16px}.top button{flex:none;width:48px;font-size:22px;padding:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{border:1px solid var(--line);background:none}.chips button[aria-pressed=true]{background:var(--act);color:var(--onact);border-color:var(--act);font-weight:700}
 .chips button:disabled{opacity:.45;cursor:default;text-decoration:line-through}
-.sw button{width:44px;padding:0;border-radius:50%}.sw button[aria-pressed=true]{outline:3px solid var(--gold);outline-offset:2px}
+.sw button{display:flex;align-items:center;gap:8px}.sw i{width:20px;height:20px;border-radius:50%;border:1px solid var(--line)}.tonos button{width:44px;padding:0;border-radius:50%}.tonos button[aria-pressed=true]{outline:3px solid var(--gold);outline-offset:2px}
 .go{width:100%;min-height:58px;background:var(--act);color:var(--onact);font-size:19px;font-weight:700;margin-top:20px}.go.alt{background:var(--card);color:var(--ink);margin-top:10px;font-size:16px;min-height:50px}
 .box{background:var(--card);border-radius:18px;padding:16px;margin-top:18px}.box .l{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.box .t{font-size:22px;font-weight:700;color:var(--ok);border-top:1px solid var(--line);margin-top:8px;padding-top:8px}.box .neg{color:var(--bad)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

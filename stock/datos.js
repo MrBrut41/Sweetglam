@@ -1,5 +1,5 @@
 // Todo lo que habla con Supabase. El resto de la app solo usa lo que se exporta aquí.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222152723';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222153658';
 
 export const configurada = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const sb = configurada ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { detectSessionInUrl: false } }) : null;
@@ -40,10 +40,11 @@ async function todo(tabla, orden, filtro = q => q) {
 export const urlFoto = ruta => sb.storage.from('fotos').getPublicUrl(ruta).data.publicUrl;
 
 export async function cargar(userId) {
-  const [yo, aj, cats, prendas, lotes, ventas, reservas] = await Promise.all([
+  const [yo, aj, cats, cols, prendas, lotes, ventas, reservas] = await Promise.all([
     sb.from('miembros').select('*').eq('user_id', userId).maybeSingle().then(revisar),
     sb.from('ajustes').select('*').maybeSingle().then(revisar),
     sb.from('categorias').select('*').order('orden').then(revisar),
+    sb.from('colores').select('*').order('creado_en').then(revisar),
     todo('prendas', 'creada_en'), todo('lotes', 'creado_en'),
     todo('ventas', 'vendida_en', q => q.is('devuelta_en', null)), todo('reservas', 'creada_en'),
   ]);
@@ -51,6 +52,7 @@ export async function cargar(userId) {
   return {
     yo: { nombre: yo.nombre, total: yo.rol === 'total' },
     cfg: { mode: aj.modo, round: aj.redondeo, fee: Number(aj.comision), formal: aj.formal, pct: Object.fromEntries(cats.map(c => [c.nombre, c.pct])) },
+    colores: Object.fromEntries(cols.map(c => [c.nombre, c.tono])),
     items: prendas.map(p => ({ id: p.id, name: p.nombre, cat: p.categoria, color: p.color, price: p.precio, foto: p.foto })),
     lots: lotes.map(l => ({ id: l.id, pid: l.prenda_id, size: l.talla, left: l.quedan, cost: l.costo, doc: l.documento, at: Date.parse(l.creado_en) })),
     sales: ventas.map(v => ({ id: v.id, pid: v.prenda_id, size: v.talla, price: v.precio, cost: v.costo, doc: v.documento, pay: v.pago, fee: Number(v.comision), formal: v.formal, at: Date.parse(v.vendida_en) })),
@@ -72,5 +74,6 @@ export async function respaldo() {
   const r = { fecha: new Date().toISOString() };
   for (const [t, o] of [['prendas', 'creada_en'], ['lotes', 'creado_en'], ['ventas', 'vendida_en'], ['reservas', 'creada_en'], ['correcciones', 'hecha_en'], ['ajustes', 'id']]) r[t] = await todo(t, o);
   r.categorias = revisar(await sb.from('categorias').select('*'));
+  r.colores = revisar(await sb.from('colores').select('*'));
   return r;
 }
