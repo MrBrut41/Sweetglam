@@ -138,11 +138,11 @@ const V = {
   ajustes() {
     const c = f.cfg ??= structuredClone(S.cfg);
     return top_('Ajustes') + `<h2 style="margin-top:0">Porcentaje de ganancia</h2>
-    ${S.yo.total ? `<label>El porcentaje es</label>${chips(['recargo', 'margen'], 'mode', c.mode, () => 0, x => x === 'recargo' ? 'Sobre el costo' : 'Sobre la venta')}` : ''}
+    <label>El porcentaje es</label>${chips(['recargo', 'margen'], 'mode', c.mode, () => 0, x => x === 'recargo' ? 'Sobre el costo' : 'Sobre la venta')}
     ${CATS.map((k, i) => `<label for="pct${i}">${k} (%)</label><input id="pct${i}" data-cat="${k}" inputmode="numeric" value="${c.pct[k]}">`).join('')}<div id="calc"></div>
-    ${S.yo.total ? `<label>Terminar precios en 990</label>${chips(['Sí', 'No'], 'round', c.round ? 'Sí' : 'No')}
+    <label>Terminar precios en 990</label>${chips(['Sí', 'No'], 'round', c.round ? 'Sí' : 'No')}
     <label for="fee">Comisión de la máquina (%)</label><input id="fee" inputmode="decimal" value="${String(c.fee).replace('.', ',')}"><p class="mut">Pon la que cobre su máquina. Con 0 no se descuenta nada.</p>
-    <label>¿El negocio ya está formalizado?</label>${chips(['Todavía no', 'Sí, con IVA'], 'formal', c.formal ? 'Sí, con IVA' : 'Todavía no')}<p class="mut" style="margin-top:8px">Con IVA, los precios nuevos y las próximas ventas descuentan el 19%. Lo ya vendido no cambia.</p>` : ''}
+    <label>¿El negocio ya está formalizado?</label>${chips(['Todavía no', 'Sí, con IVA'], 'formal', c.formal ? 'Sí, con IVA' : 'Todavía no')}<p class="mut" style="margin-top:8px">Con IVA, los precios nuevos y las próximas ventas descuentan el 19%. Lo ya vendido no cambia.</p>
     ${go_('savecfg', 'Guardar ajustes')}${err_}
     <h2>Respaldo</h2><p class="mut">Descarga una copia de todo el stock y las ventas. Las fotos no van incluidas.</p>${go_('backup', 'Descargar copia', 'alt')}
     <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · ${S.yo.total ? 'acceso total' : 'administración de la tienda'}</p>${go_('logout', 'Cerrar sesión', 'alt')}`;
