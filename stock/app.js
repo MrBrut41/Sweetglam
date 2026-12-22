@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222163021';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222163021';
-import { parts, suggest, real } from './precios.js?v=20261222163021';
+import * as db from './datos.js?v=20261222173758';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222173758';
+import { parts, suggest, real } from './precios.js?v=20261222173758';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -17,7 +17,8 @@ const TERMINA = {
   cerrado: { txt: 'Precio cerrado', nota: ' El precio se cierra en miles, por eso el % final puede subir un poco.' },
   no: { txt: 'Sin redondear', nota: '' },
 };
-const VERSION = '20261222163021'; // la pone publicar.sh
+const PERIODOS = { 'Últimos 7 días': 7, 'Últimos 30 días': 30, 'Último año': 365, 'Todas las ventas': 36500 };
+const VERSION = '20261222173758'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -158,7 +159,7 @@ const V = {
     <h2>Ventas</h2>${x.map(srow).join('') || '<p class="mut">No hay ventas en este periodo.</p>'}`;
   },
   ajustes() {
-    const c = f.cfg ??= structuredClone(S.cfg);
+    const c = f.cfg ??= structuredClone(S.cfg); f.dper ??= 'Últimos 30 días';
     return top_('Ajustes') + `<h2 style="margin-top:0">Porcentaje de ganancia</h2>
     <label>El porcentaje es</label>${chips(['recargo', 'margen'], 'mode', c.mode, () => 0, x => x === 'recargo' ? 'Sobre el costo' : 'Sobre la venta')}
     ${CATS.map((k, i) => `<label for="pct${i}">${k} (%)</label><input id="pct${i}" data-cat="${k}" inputmode="numeric" value="${c.pct[k]}">`).join('')}<div id="calc"></div>
@@ -166,7 +167,9 @@ const V = {
     <label for="fee">Comisión de la máquina (%)</label><input id="fee" inputmode="decimal" value="${String(c.fee).replace('.', ',')}"><p class="mut">Pon la que cobre su máquina. Con 0 no se descuenta nada.</p>
     <label>¿El negocio ya está formalizado?</label>${chips(['Todavía no', 'Sí, con IVA'], 'formal', c.formal ? 'Sí, con IVA' : 'Todavía no')}<p class="mut" style="margin-top:8px">Con IVA, los precios nuevos y las próximas ventas descuentan el 19%. Lo ya vendido no cambia.</p>
     ${go_('savecfg', 'Guardar ajustes')}${err_}
-    <h2>Respaldo</h2><p class="mut">Descarga una copia de todo el stock y las ventas. Las fotos no van incluidas.</p>${go_('backup', 'Descargar copia', 'alt')}
+    <h2>Descargar informe</h2><label for="dper" style="margin-top:0">Ventas que incluye el PDF</label>${lista(Object.keys(PERIODOS), 'dper', f.dper)}
+    ${go_('pdf', 'Descargar en PDF', 'alt')}${go_('excel', 'Descargar en Excel', 'alt')}<p class="mut" style="margin-top:8px">El Excel trae siempre todos los datos, en hojas separadas.</p>
+    <h2>Respaldo</h2><p class="mut">Es una copia para recuperar los datos si algo falla, no para leerla. Las fotos no van incluidas.</p>${go_('backup', 'Descargar respaldo', 'alt')}
     <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · administración</p>${go_('logout', 'Cerrar sesión', 'alt')}`;
   },
 };
@@ -271,6 +274,21 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
+const informes = () => import('./informes.js?v=20261222173758');
+// Prepara un archivo y lo baja al celular o computador.
+async function descargar(tipo, armar) {
+  if (ocupado) return;
+  ocupado = true;
+  err_limpiar();
+  toast('Preparando el archivo…');
+  try {
+    const url = URL.createObjectURL(await armar());
+    Object.assign(document.createElement('a'), { href: url, download: `sweetglam-${new Date().toLocaleDateString('sv')}.${tipo}` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 6e4);
+    toast('Archivo listo. Búscalo en tus descargas.');
+  } catch (e) { console.error(e); toast(/import|fetch|module/i.test(e.message) ? 'No se pudo preparar el archivo. Revisa internet e intenta de nuevo.' : e.message, null, true); }
+  ocupado = false;
+}
 async function subirFotos(o) {
   for (const x of o.fotos) x.ruta ??= await db.subirFoto(x.blob); // si se reintenta, no se suben de nuevo
   return o.fotos.map(x => x.ruta);
@@ -399,13 +417,12 @@ const A = {
     const c = f.cfg;
     guardar(() => db.rpc('guardar_ajustes', { p_modo: c.mode, p_redondeo: c.round, p_comision: c.fee, p_formal: c.formal, p_pct: c.pct }), { msg: 'Ajustes guardados', luego: 'inicio' });
   },
-  async backup() {
-    try {
-      const url = URL.createObjectURL(new Blob([JSON.stringify(await db.respaldo(), null, 1)], { type: 'application/json' }));
-      Object.assign(document.createElement('a'), { href: url, download: `sweetglam-${new Date().toLocaleDateString('sv')}.json` }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 1e4);
-    } catch (e) { err(e.message); }
-  },
+  pdf: () => descargar('pdf', async () => {
+    await recargar();
+    return (await informes()).pdf({ ventas: since(PERIODOS[f.dper]), periodo: f.dper, tallas: sizesOf, items: S.items, lots: S.lots, res: S.res });
+  }),
+  excel: () => descargar('xlsx', async () => (await informes()).excel(await db.respaldo(), TALLAS.Accesorios)),
+  backup: () => descargar('json', async () => new Blob([JSON.stringify(await db.respaldo(), null, 1)], { type: 'application/json' })),
   logout: () => db.salir(),
   undo() { const u = undo; undo = null; $('#toast').hidden = true; if (u) guardar(u, { msg: 'Deshecho', luego: INTERNAS.includes(view) ? 'stock' : view }); },
   retry: () => iniciar(),

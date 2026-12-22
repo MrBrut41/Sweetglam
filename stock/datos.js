@@ -1,5 +1,5 @@
 // Todo lo que habla con Supabase. El resto de la app solo usa lo que se exporta aquí.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222163021';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222173758';
 
 export const configurada = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const sb = configurada ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { detectSessionInUrl: false } }) : null;
@@ -74,6 +74,7 @@ export async function respaldo() {
   const r = { fecha: new Date().toISOString() };
   for (const [t, o] of [['prendas', 'creada_en'], ['lotes', 'creado_en'], ['ventas', 'vendida_en'], ['reservas', 'creada_en'], ['correcciones', 'hecha_en'], ['ajustes', 'id']]) r[t] = await todo(t, o);
   r.categorias = revisar(await sb.from('categorias').select('*'));
+  r.miembros = revisar(await sb.from('miembros').select('*'));
   r.colores = revisar(await sb.from('colores').select('*'));
   return r;
 }
