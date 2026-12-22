@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222183443';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222183443';
-import { parts, suggest, real } from './precios.js?v=20261222183443';
+import * as db from './datos.js?v=20261222184246';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222184246';
+import { parts, suggest, real } from './precios.js?v=20261222184246';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -12,6 +12,7 @@ const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
 const ROPA = ['XS', 'S', 'M', 'L', 'XL', '1XL', '2XL', '3XL'];
 const TALLAS = { Vestidos: ROPA, 'Trajes de baño': ROPA, Enteritos: ROPA, Tapados: ROPA, Accesorios: ['Única', ...ROPA] };
 const CATS = Object.keys(TALLAS), MAX_FOTOS = 4;
+const GASTOS = ['Bolsas y empaque', 'Envíos', 'Publicidad', 'Bencina', 'Otros'];
 const PLAZO = 12; // horas para cambiar una prenda; pasado eso solo se avisa
 const TERMINA = {
   990: { txt: 'En 990', nota: ' El precio termina en 990, por eso el % final puede subir un poco.' },
@@ -19,7 +20,7 @@ const TERMINA = {
   no: { txt: 'Sin redondear', nota: '' },
 };
 const PERIODOS = { 'Últimos 7 días': 7, 'Últimos 30 días': 30, 'Último año': 365, 'Todas las ventas': 36500 };
-const VERSION = '20261222183443'; // la pone publicar.sh
+const VERSION = '20261222184246'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -31,18 +32,66 @@ let per = 30, undo = null, toastTimer, ocupado = false, preparando = 0;
 const item = id => S.items.find(p => p.id === id);
 const have = (id, z) => S.lots.filter(l => l.pid === id && (!z || l.size === z)).reduce((a, l) => a + l.left, 0);
 const free = (id, z) => have(id, z) - S.res.filter(r => r.pid === id && (!z || r.size === z)).length;
-// Lo libre, sin contar lo que ya va en la venta que se está armando.
-const libre = (id, z) => free(id, z) - (f.carro || []).filter(x => x.pid === id && !x.rid && (!z || x.size === z)).length;
+// ---------- Carritos ----------
+// Uno por clienta. Viven en este celular hasta que se venden, y no apartan stock.
+let C = null;          // { activo, lista: [{ id, n, nombre, pay, items: [{ op, pid, size, price, rid }] }] }
+const guardarCarros = () => { try { localStorage.setItem('carros-' + sesion.user.id, JSON.stringify(C)); } catch { /* sin espacio: siguen en memoria */ } };
+const carro = () => C.lista.find(c => c.id === C.activo);
+const deQuien = c => (c.nombre || '').trim() || 'Clienta ' + c.n;
+function nuevoCarro() {
+  let n = 1;
+  while (C.lista.some(c => c.n === n)) n++;
+  C.lista.push({ id: uuid(), n, nombre: '', pay: 'Efectivo', items: [] });
+  C.activo = C.lista.at(-1).id;
+}
+function sacarCarro(id) {
+  C.lista = C.lista.filter(c => c.id !== id);
+  if (!C.lista.length) nuevoCarro(); else if (!carro()) C.activo = C.lista[0].id;
+  guardarCarros();
+}
+// Pone los carritos al día con lo que hay en la base de datos.
+function ordenarCarros() {
+  if (!C) {
+    try { C = JSON.parse(localStorage.getItem('carros-' + sesion.user.id)); } catch { /* se parte de cero */ }
+    if (!C?.lista?.length) { C = { lista: [] }; nuevoCarro(); }
+  }
+  for (const c of C.lista) {
+    c.items = c.items.filter(x => item(x.pid) && !S.sales.some(v => v.id === x.op)); // si ya se vendió, sale del carrito
+    for (const x of c.items) if (x.rid && !S.res.some(r => r.id === x.rid)) x.rid = null;
+  }
+  C.lista = C.lista.filter(c => c.items.length || (c.nombre || '').trim() || c.id === C.activo);
+  guardarCarros();
+}
+const iguales = (c, id, z) => c.items.filter(x => x.pid === id && !x.rid && (!z || x.size === z)).length;
+// Aviso si no alcanza para todo lo que hay en los carritos.
+function choque(id, z) {
+  const hay = Math.max(0, free(id, z)), otras = C.lista.filter(c => c.id !== C.activo && iguales(c, id, z));
+  if (hay < iguales(carro(), id, z)) return hay ? `Ya no alcanza, queda ${hay}` : 'Ya no queda';
+  return otras.length && hay < C.lista.reduce((n, c) => n + iguales(c, id, z), 0) ? `${hay === 1 ? 'Queda' : 'Quedan'} ${hay} y también está en el carrito de ${otras.map(deQuien).join(' y ')}` : '';
+}
+const total = a => a.reduce((n, x) => n + num(x.price), 0);
+const prendas = n => `${n} ${n === 1 ? 'prenda' : 'prendas'}`;
+// Lo libre, sin contar lo que ya va en el carrito abierto.
+const libre = (id, z) => free(id, z) - iguales(carro(), id, z);
 const lotFor = (id, z) => S.lots.filter(l => l.pid === id && l.size === z && l.left > 0).sort((a, b) => a.at - b.at)[0];
 const sizesOf = p => [...new Set([...TALLAS[p.cat], ...S.lots.filter(l => l.pid === p.id).map(l => l.size)])];
 const feeOf = pay => pay === 'Débito' || pay === 'Crédito' ? S.cfg.fee : 0;
 const base = () => S.cfg.mode === 'recargo' ? 'sobre el costo' : 'sobre la venta';
 const plano = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const find = (q, c) => S.items.filter(p => (!c || c === 'Todo' || p.cat === c) && plano(p.name + ' ' + p.color + ' ' + p.cat).includes(plano(q)));
-const since = d => {
+const hoy = () => new Date().toLocaleDateString('sv'); // año-mes-día de este celular
+const since = (d, a = S.sales) => {
   const n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate() - d + 1).getTime();
-  return S.sales.filter(x => x.at >= t).sort((a, b) => b.at - a.at);
+  return a.filter(x => x.at >= t).sort((a, b) => b.at - a.at);
 };
+const gastado = d => since(d, S.gastos).reduce((a, g) => a + g.monto, 0);
+// Tallas que se vendieron hace poco y de las que queda una o ninguna libre. Primero las que más se venden.
+function porAgotarse() {
+  const n = {};
+  for (const x of since(60)) { const k = n[x.pid] ??= { p: item(x.pid), z: {}, n: 0 }; k.z[x.size] = 1; k.n++; }
+  return Object.values(n).map(k => ({ ...k, z: sizesOf(k.p).filter(z => k.z[z] && free(k.p.id, z) < 2) })).filter(k => k.z.length)
+    .sort((a, b) => b.n - a.n);
+}
 const duracion = min => {
   const m = Math.max(1, Math.floor(min)), h = Math.floor(m / 60), d = Math.floor(h / 24);
   return d ? `${d} ${d === 1 ? 'día' : 'días'}` : h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
@@ -77,6 +126,12 @@ const srow = x => {
   const p = item(x.pid);
   return `<button class="row" data-a="venta" data-v="${x.id}">${fig(p)}<span><b>${esc(p.name)}, ${esc(x.size)}</b><span class="mut">${Date.now() - x.at < DAY ? hace(x.at) : when(x.at)} · ${esc(x.pay)} · ${$$(x.price)}</span></span><strong style="color:var(${parts(x).win < 0 ? '--bad' : '--ok'})">${$$(parts(x).win)}</strong></button>`;
 };
+const arow = ({ p, z, n }) => `<button class="row" data-a="open" data-v="${p.id}">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${n} ${n === 1 ? 'vendida' : 'vendidas'} en 60 días</span><span class="aviso">${z.map(z => `${esc(z)}: ${free(p.id, z) > 0 ? 'queda 1' : have(p.id, z) ? 'reservada' : 'agotada'}`).join(' · ')}</span></span></button>`;
+const rrow = r => {
+  const p = item(r.pid), tarde = r.vence && r.vence < hoy();
+  return `<div class="row reserva">${fig(p)}<span><b>${esc(p.name)}, ${esc(r.size)}</b><span class="mut">${esc(r.who)} · ${when(r.at)}</span>${r.fono ? `<span class="mut"><a href="tel:${esc(r.fono.replace(/[^\d+]/g, ''))}">${esc(r.fono)}</a></span>` : ''}${r.abono ? `<span class="mut">Abonó ${$$(r.abono)}, debe ${$$(Math.max(0, p.price - r.abono))}</span>` : ''}${r.vence ? `<span class="${tarde ? 'aviso' : 'mut'}">${tarde ? 'Se venció el' : 'Guardar hasta el'} ${new Date(r.vence + 'T00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}</span>` : ''}</span><button data-a="resell" data-v="${r.id}">Vender</button><button data-a="unres" data-v="${r.id}">Soltar</button></div>`;
+};
+const quienes = () => C.lista.length > 1 || carro().items.length ? `<div class="chips quien">${C.lista.map(c => `<button data-a="abrir" data-v="${c.id}" aria-pressed="${c.id === C.activo}">${esc(deQuien(c))} (${c.items.length})</button>`).join('')}<button data-a="otraClienta">+ Otra clienta</button></div>` : '';
 const go_ = (a, txt, alt = '') => `<button class="go ${alt}" data-a="${a}">${txt}</button>`;
 const err_ = '<p class="err" id="err" role="alert"></p>';
 const ln = (a, b, c = '') => `<div class="l ${c}"><span>${a}</span><b>${b}</b></div>`;
@@ -100,23 +155,42 @@ function desglose(x) {
 // ---------- Pantallas ----------
 const V = {
   inicio() {
-    const w = since(30).reduce((a, x) => a + parts(x).win, 0), n = S.items.reduce((a, p) => a + have(p.id), 0);
+    const w = since(30).reduce((a, x) => a + parts(x).win, 0) - gastado(30), pa = porAgotarse(), n = S.items.reduce((a, p) => a + have(p.id), 0);
     const rk = S.items.filter(p => have(p.id) > 0 && p.cat !== 'Accesorios').slice(0, 7);
     return `<div class="hero"><div class="r"><h1 style="font-size:26px">Tiendita Sweetglam</h1><span><button data-a="go" data-v="ajustes">Ajustes</button><button data-a="salir">Salir</button></span></div><b>${$$(w)}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p>
     <svg class="rack" viewBox="0 0 600 150" aria-hidden="true"><path d="M20 18H580" stroke="#d9a94e" stroke-width="6" stroke-linecap="round"/>${rk.map((p, i) => `<g transform="translate(${300 - rk.length * 40 + i * 80} 26) scale(1.2)"><path d="M33 13Q33-6 33-6M20 14 33 4 47 14" fill="none" stroke="#f6d594" stroke-width="2"/><g transform="translate(-7 0)">${shape(p.cat, COL[p.color] || '#999')}</g></g>`).join('')}</svg></div>
     ${f.salir ? `<div class="box" id="salir"><p><b>¿Cerrar la sesión de ${esc(S.yo.nombre)}?</b></p><p class="mut">Para volver a entrar vas a necesitar el correo y la clave.</p>${go_('nosalir', 'No, seguir aquí', 'alt')}${go_('logout', 'Sí, cerrar sesión')}</div>` : ''}
-    <div class="big"><button class="p" data-a="go" data-v="vender">${ic('sell')}Vendí</button><button data-a="go" data-v="ingresar">${ic('in')}Ingresar mercadería</button><button data-a="go" data-v="stock">${ic('find')}Buscar prenda</button><button data-a="go" data-v="ganancias">${ic('win')}Cuánto gané</button></div>
-    ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(r => `<div class="row">${fig(item(r.pid))}<span><b>${esc(item(r.pid).name)}, ${esc(r.size)}</b><span class="mut">${esc(r.who)} · ${when(r.at)}</span></span><button data-a="resell" data-v="${r.id}">Vender</button><button data-a="unres" data-v="${r.id}">Soltar</button></div>`).join('')}` : ''}
+    <div class="big"><button class="p" data-a="go" data-v="vender">${ic('sell')}Vender</button><button data-a="go" data-v="ingresar">${ic('in')}Ingresar mercadería</button><button data-a="go" data-v="stock">${ic('find')}Buscar prenda</button><button data-a="go" data-v="ganancias">${ic('win')}Cuánto gané</button></div>
+    ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(rrow).join('')}` : ''}
+    ${pa.length ? `<h2>Por agotarse</h2>${pa.slice(0, 3).map(arow).join('')}${pa.length > 3 ? go_('agotarse', `Ver las ${pa.length}`, 'alt') : ''}` : ''}
     <h2>Últimas ventas</h2>${S.sales.slice(0, 4).map(srow).join('') || '<p class="mut">Todavía no hay ventas.</p>'}`;
   },
+  agotarse() { return top_('Por agotarse') + `<p class="mut">Tallas que vendiste en los últimos 60 días y de las que queda una o ninguna.</p>${porAgotarse().map(arow).join('') || '<p class="mut">Nada por ahora.</p>'}`; },
+  gastos() {
+    f.tipo ??= GASTOS[0]; f.fecha ??= hoy(); f.op ??= uuid();
+    return top_('Gastos', 'ganancias') + `<label style="margin-top:0">¿En qué gastaste?</label>${chips(GASTOS, 'tipo', f.tipo)}
+    <label for="monto">¿Cuánto?</label><input id="monto" inputmode="numeric" placeholder="$0" value="${f.monto ? $$(f.monto) : ''}">
+    <label for="detalle">Detalle (opcional)</label><input id="detalle" maxlength="80" placeholder="Bolsas para diciembre" value="${esc(f.detalle)}">
+    <label for="fecha">Fecha</label><input id="fecha" type="date" max="${hoy()}" value="${esc(f.fecha)}">
+    ${go_('addgasto', 'Guardar gasto')}${err_}<p class="mut" style="margin-top:8px">No anotes aquí la compra de ropa. Esa ya se descuenta sola con el costo de cada prenda.</p>
+    <h2>Gastos anotados</h2>${since(36500, S.gastos).map(g => `<div class="row"><span><b>${esc(g.detalle || g.tipo)}</b><span class="mut">${when(g.at)}${g.detalle ? ' · ' + esc(g.tipo) : ''}</span></span><strong>${$$(g.monto)}</strong><button data-a="delgasto" data-v="${g.id}">Borrar</button></div>`).join('') || '<p class="mut">Todavía no hay gastos.</p>'}`;
+  },
   vender() {
-    const carro = f.carro ??= [], p = f.pid && item(f.pid);
-    const lleva = carro.length ? `<h2 style="margin-top:0">Lleva en esta venta</h2>${carro.map((x, i) => `<div class="row">${fig(item(x.pid))}<span><b>${esc(item(x.pid).name)}, ${esc(x.size)}</b><span class="mut">${esc(item(x.pid).color)} · ${$$(num(x.price))}</span></span><button data-a="sacar" data-i="${i}">Quitar</button></div>`).join('')}` : '';
-    if (!p && (!carro.length || f.sumando)) return top_(carro.length ? '¿Qué más lleva?' : '¿Qué vendiste?') + lleva + (carro.length ? go_('nosumar', 'No lleva nada más, cobrar') + '<h2>Agregar otra</h2>' : '') + `<input id="q" type="search" placeholder="Escribe: vestido rojo" aria-label="Buscar prenda" value="${esc(f.q)}"><div id="list"></div>`;
-    return top_('Vendí') + lleva + (p ? `${carro.length ? '<h2>Y también</h2>' : ''}<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)}</span></span><button data-a="clear">Cambiar</button></div>
+    const p = f.pid && item(f.pid), mio = carro();
+    if (!p) return top_('Vender') + quienes() + `<input id="q" type="search" placeholder="Escribe: vestido rojo" aria-label="Buscar prenda" value="${esc(f.q)}"><div id="list"></div>`;
+    return top_('Vender', 'vender') + `<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)}</span></span><button data-a="clear">Cambiar</button></div>
     <label>Talla</label>${chips(sizesOf(p), 'size', f.size, z => f.rid ? z !== f.size : libre(p.id, z) < 1)}
-    <label for="price">Precio final</label><input id="price" inputmode="numeric" value="${$$(num(f.price))}">` : '') +
-    `${go_(p ? 'otra' : 'sumar', 'Agregar otra prenda', 'alt')}<label>¿Cómo pagó${carro.length ? ' todo' : ''}?</label>${chips(PAY, 'pay', f.pay)}<div id="calc"></div>${go_('sell', 'Guardar venta')}${err_}`;
+    <label for="price">Precio final</label><input id="price" inputmode="numeric" value="${$$(num(f.price))}">
+    ${go_('alcarro', ic('cart') + (C.lista.length > 1 ? `Agregar al carrito de ${esc(deQuien(mio))}` : 'Agregar al carrito'), 'alt')}
+    <h2>O vender solo esta</h2><label style="margin-top:0">¿Cómo paga?</label>${chips(PAY, 'pay', f.pay)}<div id="calc"></div>${err_}${go_('sell', 'Vender ahora')}`;
+  },
+  carrito() {
+    const c = carro();
+    return top_('Carrito', 'vender') + quienes() + `<label for="clienta">Nombre de la clienta (opcional)</label><input id="clienta" maxlength="40" placeholder="${esc('Clienta ' + c.n)}" value="${esc(c.nombre)}">
+    ${c.items.map((x, i) => { const p = item(x.pid), mal = !x.rid && choque(x.pid, x.size); return `<div class="row">${fig(p)}<span><b>${esc(p.name)}, ${esc(x.size)}</b><span class="mut">${esc(p.color)} · ${$$(num(x.price))}</span>${mal ? `<span class="aviso">${esc(mal)}</span>` : ''}</span><button data-a="sacar" data-i="${i}">Quitar</button></div>`; }).join('') || '<p class="mut" style="padding:20px 0">Este carrito está vacío.</p>'}
+    ${go_('masprendas', c.items.length ? 'Agregar otra prenda' : 'Buscar prendas', 'alt')}
+    ${c.items.length ? `<label>¿Cómo paga?</label>${chips(PAY, 'cpay', c.pay)}<div id="calc"></div>${err_}${go_('venderCarro', c.items.length === 1 ? 'Vender' : `Vender las ${c.items.length} prendas`)}` : ''}
+    ${c.items.length || C.lista.length > 1 ? go_('botarCarro', 'Borrar este carrito', 'alt del') : ''}`;
   },
   venta() {
     const x = S.sales.find(x => x.id === f.vid), p = item(x.pid), h = (Date.now() - x.at) / 36e5, otras = S.sales.filter(y => y.grupo === x.grupo && y.id !== x.id);
@@ -156,7 +230,7 @@ const V = {
     return top_(p.name, 'stock') + `<div class="row">${fig(p)}<span><b>${esc(p.color)}</b><span class="mut">${esc(p.cat)}</span></span><strong>${$$(p.price)}</strong></div>
     ${p.fotos.length ? `<div class="galeria">${p.fotos.map((x, i) => `<img alt="Foto ${i + 1} de ${p.fotos.length}" src="${esc(db.urlFoto(x))}">`).join('')}</div>` : ''}
     <label>Elige una talla</label>${chips(sizesOf(p), 'size', f.size, z => free(p.id, z) < 1, z => z + ' · ' + free(p.id, z))}
-    ${go_('psell', 'Vender')}<label for="who">Reservar a nombre de</label><input id="who" maxlength="80" placeholder="Nombre de la clienta" value="${esc(f.who)}">${go_('res', 'Reservar', 'alt')}${err_}
+    ${go_('psell', 'Vender')}<label for="who">Reservar a nombre de</label><input id="who" maxlength="80" placeholder="Nombre de la clienta" value="${esc(f.who)}">${f.mas ? `<label for="abono">¿Dejó un abono? (opcional)</label><input id="abono" inputmode="numeric" placeholder="$0" value="${f.abono ? $$(f.abono) : ''}"><label for="fono">Teléfono (opcional)</label><input id="fono" type="tel" maxlength="20" placeholder="9 1234 5678" value="${esc(f.fono)}"><label for="vence">Guardar hasta el (opcional)</label><input id="vence" type="date" min="${hoy()}" value="${esc(f.vence)}">` : `<button class="mas" data-a="mas">+ Abono, teléfono o plazo</button>`}${go_('res', 'Reservar', 'alt')}${err_}
     ${go_('more', 'Llegaron más de esta', 'alt')}${go_('edit', 'Editar precio, nombre o fotos', 'alt')}
     <h2>Compras</h2>${v.map(l => `<div class="row"><span><b>${l.left ? `${l.left} en talla ${esc(l.size)}` : `Talla ${esc(l.size)}, agotada`}</b><span class="mut">${when(l.at)} · ${l.doc === 'ninguno' ? 'sin documento' : 'con ' + l.doc} · costó ${$$(l.cost)}</span></span><button data-a="fix" data-v="${l.id}">Corregir</button></div>`).join('')}
     ${f.del ? `<div class="box"><p><b>¿Eliminar ${esc(p.name)}, ${esc(p.color.toLowerCase())}?</b></p><p class="mut">Se borra con todo su stock y sus fotos. No se puede deshacer.</p>${go_('nodel', 'No, dejarla', 'alt')}${go_('delok', 'Sí, eliminar', 'del')}</div>` : go_('del', 'Eliminar prenda', 'alt del')}`;
@@ -175,12 +249,12 @@ const V = {
     <p class="mut" style="margin-top:12px">Úsalo si el conteo no cuadra, una prenda se dañó o el costo quedó mal escrito. No cuenta como venta, y las ventas ya hechas no cambian.</p>${go_('savelot', 'Guardar corrección')}${err_}`;
   },
   ganancias() {
-    const x = since(per), s = k => x.reduce((a, v) => a + (k === 'price' ? v.price : parts(v)[k]), 0);
+    const x = since(per), ga = gastado(per), s = k => x.reduce((a, v) => a + (k === 'price' ? v.price : parts(v)[k]), 0);
     const m = PAY.map(p => [p, x.filter(v => v.pay === p).reduce((a, v) => a + v.price, 0)]).filter(v => v[1]), mx = Math.max(1, ...m.map(v => v[1]));
     const inv = S.lots.reduce((a, l) => a + l.left * l.cost, 0), lim = Date.now() - 60 * DAY;
     const old = S.items.filter(p => have(p.id) && !S.sales.some(v => v.pid === p.id && v.at > lim) && Math.min(...S.lots.filter(l => l.pid === p.id && l.left).map(l => l.at)) < lim);
-    return top_('Cuánto gané') + chips([1, 7, 30, 365], 'per', per, () => 0, d => d === 1 ? 'Hoy' : d === 365 ? '1 año' : d + ' días') + `<div style="margin-top:18px"><div class="fig" ${s('win') < 0 ? 'style="color:var(--bad)"' : ''}>${$$(s('win'))}</div><p class="mut">${cuantas(x)}${x.length ? ` · ${real(S.cfg, s('win'), s('cost'), s('price') - s('iva'))}% ${base()}` : ''}</p></div>
-    <div class="box">${ln('Vendiste', $$(s('price')))}${ln('Te costó', $$(-s('cost')))}${s('iva') ? ln('IVA de la venta', $$(-s('iva'))) : ''}${s('fee') ? ln('Comisión de la máquina', $$(-s('fee'))) : ''}</div>
+    return top_('Cuánto gané') + chips([1, 7, 30, 365], 'per', per, () => 0, d => d === 1 ? 'Hoy' : d === 365 ? '1 año' : d + ' días') + `<div style="margin-top:18px"><div class="fig" ${s('win') < ga ? 'style="color:var(--bad)"' : ''}>${$$(s('win') - ga)}</div><p class="mut">${cuantas(x)}${x.length ? ` · ${real(S.cfg, s('win') - ga, s('cost'), s('price') - s('iva'))}% ${base()}` : ''}</p></div>
+    <div class="box">${ln('Vendiste', $$(s('price')))}${ln('Te costó', $$(-s('cost')))}${s('iva') ? ln('IVA de la venta', $$(-s('iva'))) : ''}${s('fee') ? ln('Comisión de la máquina', $$(-s('fee'))) : ''}${ga ? ln('Gastos del negocio', $$(-ga)) : ''}</div>${go_('gastos', 'Anotar o ver gastos', 'alt')}
     ${m.length ? `<h2>Cómo te pagaron</h2>${m.map(v => `<div class="bar"><div><span>${v[0]}</span><b>${$$(v[1])}</b></div><i style="width:${v[1] / mx * 100}%"></i></div>`).join('')}` : ''}
     <h2>Plata en ropa: ${$$(inv)}</h2><p class="mut">Lo que costaron las prendas que siguen en stock.</p>
     ${old.length ? `<h2>Más de 60 días sin venderse</h2>${old.map(p => prow(p, 'open')).join('')}` : ''}
@@ -201,9 +275,9 @@ const V = {
     <h2>Tu cuenta</h2><p class="mut">${esc(S.yo.nombre)} · administración</p>${go_('logout', 'Cerrar sesión', 'alt')}`;
   },
 };
-const NAV = [['inicio', 'Inicio', 'home'], ['vender', 'Vendí', 'sell'], ['ingresar', 'Ingresar', 'in'], ['stock', 'Buscar', 'find'], ['ganancias', 'Gané', 'win']];
-const DE = { prenda: 'stock', editar: 'stock', corregir: 'stock', venta: 'ganancias', cambiar: 'ganancias' }; // a qué sección pertenece cada pantalla interna
-const INTERNAS = Object.keys(DE); // necesitan una prenda elegida, no se abren por enlace
+const NAV = [['inicio', 'Inicio', 'home'], ['vender', 'Vender', 'sell'], ['ingresar', 'Ingresar', 'in'], ['stock', 'Buscar', 'find'], ['ganancias', 'Gané', 'win']];
+const DE = { prenda: 'stock', editar: 'stock', corregir: 'stock', venta: 'ganancias', cambiar: 'ganancias', gastos: 'ganancias', carrito: 'vender', agotarse: 'inicio' }; // a qué sección pertenece cada pantalla interna
+const INTERNAS = Object.keys(DE); // no se abren por enlace
 
 function mensaje(html) { $('#nav').hidden = true; $('#app').innerHTML = `<div class="login"><img src="icon-192.png" alt="">${html}</div>`; }
 const pantallaLogin = () => mensaje(`<h1>Sweetglam Stock</h1><form id="login"><label for="mail">Correo</label><input id="mail" type="email" autocomplete="username" required><label for="pass">Clave</label><input id="pass" type="password" autocomplete="current-password" required><button class="go">Entrar</button>${err_}</form>`);
@@ -216,7 +290,9 @@ function calc() {
     const l = lotFor(f.pid, f.size) || S.lots.find(l => l.pid === f.pid), price = num(f.price);
     c.innerHTML = l && price ? `<div class="box">${desglose({ price, cost: l.cost, doc: l.doc, fee: feeOf(f.pay), formal: S.cfg.formal })}</div>` : '';
   }
-  if (view === 'vender' && f.carro.length) c.innerHTML += `<div class="box">${ln(`Total, ${f.carro.length + (f.pid ? 1 : 0)} ${f.carro.length + (f.pid ? 1 : 0) === 1 ? 'prenda' : 'prendas'}`, $$(f.carro.reduce((a, x) => a + num(x.price), f.pid ? num(f.price) : 0)), 'total')}</div>`;
+  if (view === 'carrito') c.innerHTML = `<div class="box">${ln(`Total, ${prendas(carro().items.length)}`, $$(total(carro().items)), 'total')}</div>`;
+  const lleva = view === 'carrito' ? carro().items : view === 'vender' && f.pid ? [f] : [], abono = lleva.reduce((a, x) => a + (S.res.find(r => r.id === x.rid)?.abono || 0), 0);
+  if (abono) c.innerHTML += `<div class="box">${ln('Ya abonó', $$(abono))}${ln('Falta cobrar', $$(Math.max(0, total(lleva) - abono)), 'total')}</div>`;
   if (view === 'cambiar') {
     const antes = S.sales.find(x => x.id === f.vid).price, d = num(f.price) - antes;
     c.innerHTML = `<div class="box">${ln('Pagó antes', $$(antes))}${ln('Lo que se lleva vale', $$(num(f.price)))}${ln(d > 0 ? 'Tiene que pagar' : d < 0 ? 'Devuélvele' : 'Sin diferencia', d ? $$(Math.abs(d)) : '', 'total')}</div>`;
@@ -251,13 +327,14 @@ function pintarRueda() {
 function elegirTono(cambio) { Object.assign(f.hsv, cambio); f.tono = hex(f.hsv); err_limpiar(); pintarRueda(); }
 function draw() {
   // Otro celular pudo borrar lo que se estaba mirando.
-  if ((f.pid && !item(f.pid)) || (f.lot && !S.lots.some(l => l.id === f.lot)) || (f.rid && !S.res.some(r => r.id === f.rid)) || (f.vid && !S.sales.some(x => x.id === f.vid))) { f = { carro: f.carro, pay: f.pay }; if (INTERNAS.includes(view)) view = DE[view]; }
-  if (f.carro) f.carro = f.carro.filter(x => item(x.pid) && (!x.rid || S.res.some(r => r.id === x.rid)));
+  if ((f.pid && !item(f.pid)) || (f.lot && !S.lots.some(l => l.id === f.lot)) || (f.rid && !S.res.some(r => r.id === f.rid)) || (f.vid && !S.sales.some(x => x.id === f.vid))) { f = {}; if (INTERNAS.includes(view)) view = DE[view]; }
+  ordenarCarros();
   $('#app').innerHTML = V[view]();
   list(); calc(); pintarRueda();
   const cur = DE[view] || view;
   $('#nav').hidden = false;
-  $('#nav').innerHTML = NAV.map(n => `<button data-a="go" data-v="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}${n[1]}</button>`).join('');
+  $('#nav').innerHTML = NAV.map(n => `<button data-a="go" data-v="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}${n[1]}</button>`).join('') + (view !== 'carrito' && (carro().items.length || C.lista.length > 1) ? `<button class="barra" data-a="verCarro">${ic('cart')}<span>${C.lista.length > 1 || carro().nombre.trim() ? esc(deQuien(carro())) : 'Carrito'} · ${prendas(carro().items.length)}</span><b>${$$(total(carro().items))}</b></button>` : '');
+  $('#toast').classList.toggle('alto', !!$('.barra'));
 }
 function redraw(foco) { const y = scrollY; draw(); scrollTo(0, y); if (foco) document.querySelector(foco)?.focus({ preventScroll: true }); }
 function go(v, nf = {}) {
@@ -272,7 +349,7 @@ const err = m => { const e = $('#err'); if (e) { e.textContent = m; if (m) e.scr
 function toast(m, deshacer, malo = false) {
   const t = $('#toast');
   undo = deshacer || null;
-  t.className = malo ? 'bad' : '';
+  t.classList.toggle('bad', malo);
   t.innerHTML = `<span>${esc(m)}</span>${undo ? '<button data-a="undo">Deshacer</button>' : ''}`;
   t.hidden = false;
   clearTimeout(toastTimer);
@@ -309,7 +386,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222183443');
+const informes = () => import('./informes.js?v=20261222184246');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar) {
   if (ocupado) return;
@@ -328,12 +405,25 @@ async function subirFotos(o) {
   for (const x of o.fotos) x.ruta ??= await db.subirFoto(x.blob); // si se reintenta, no se suben de nuevo
   return o.fotos.map(x => x.ruta);
 }
-const faltaVenta = (talla = 'Elige la talla que vendiste.') => !f.size ? talla : !num(f.price) ? 'Escribe el precio final.' : '';
-const elegir = (id, o = {}) => { const p = item(id), z = sizesOf(p).filter(z => libre(id, z) > 0); return { pid: id, op: uuid(), price: p.price, pay: f.pay || 'Efectivo', carro: f.carro || [], size: z.length === 1 ? z[0] : null, ...o }; };
+const reservar = r => db.rpc('reservar', { p_id: r.id, p_prenda: r.pid, p_talla: r.size, p_clienta: r.who, p_telefono: r.fono || '', p_abono: num(r.abono), p_vence: r.vence || null });
+const faltaVenta = (talla = 'Elige la talla.') => !f.size ? talla : !num(f.price) ? 'Escribe el precio final.' : '';
+// v: lo que se vende. grupo: el mismo si se reintenta, para no vender dos veces.
+function cobrar(v, pay, grupo, despues = () => {}) {
+  const rs = v.filter(x => x.rid).map(x => ({ ...S.res.find(r => r.id === x.rid) }));
+  guardar(async () => {
+    await db.rpc('vender_varias', { p_grupo: grupo, p_pago: pay, p_prendas: v.map(x => ({ id: x.op, prenda: x.pid, talla: x.size, precio: num(x.price), reserva: x.rid ?? null })) });
+    despues();
+  }, { msg: v.length > 1 ? `Venta de ${v.length} prendas guardada` : 'Venta guardada', luego: 'inicio', deshacer: async () => {
+    for (const x of v) await db.rpc('devolver', { p_venta: x.op });
+    for (const r of rs) await reservar(r);
+  } });
+}
+const agregarGasto = g => db.rpc('agregar_gasto', { p_id: g.id, p_tipo: g.tipo, p_detalle: g.detalle || '', p_monto: num(g.monto), p_fecha: g.fecha });
+const elegir = (id, o = {}) => { const p = item(id), z = sizesOf(p).filter(z => libre(id, z) > 0); return { pid: id, op: uuid(), price: p.price, pay: f.pay || 'Efectivo', size: z.length === 1 ? z[0] : null, ...o }; };
 
 // ---------- Botones ----------
 const A = {
-  go: d => go(d.v), pick: d => { go(view, elegir(d.v)); }, open: d => go('prenda', { pid: d.v }), clear: () => go(view, f.carro ? { carro: f.carro, pay: f.pay, sumando: true } : {}),
+  go: d => go(d.v), pick: d => { go(view, elegir(d.v)); }, open: d => go('prenda', { pid: d.v }), clear: () => go(view),
   set({ k, v }) {
     if (k === 'per') per = +v;
     else if (k === 'mode') {
@@ -342,6 +432,7 @@ const A = {
       c.mode = v;
     } else if (k === 'round') f.cfg.round = v;
     else if (k === 'formal') f.cfg.formal = v !== 'Todavía no';
+    else if (k === 'cpay') carro().pay = v;
     else { f[k] = v; if (k === 'cat') { for (const c in f.cols) f.cols[c].qty = {}; f.pct = null; } }
     redraw(`[data-k="${k}"][data-v="${CSS.escape(v)}"],select[data-k="${k}"]`);
   },
@@ -369,25 +460,27 @@ const A = {
   },
   q(d) { const q = f.cols[d.c].qty; q[d.v] = Math.max(0, (q[d.v] || 0) + +d.d); redraw(`[data-a=q][data-c="${CSS.escape(d.c)}"][data-v="${d.v}"][data-d="${d.d}"]`); },
   usesug() { f.manual = false; calc(); },
-  otra() {
+  alcarro() {
     const m = faltaVenta();
     if (m) return err(m);
     const { op, pid, size, price, rid } = f;
-    go(view, { carro: [...f.carro, { op, pid, size, price, rid }], pay: f.pay, sumando: true });
+    carro().items.push({ op, pid, size, price: num(price), rid });
+    go('vender');
+    const ojo = !rid && choque(pid, size);
+    toast(ojo ? `Agregada. Ojo: ${ojo[0].toLowerCase() + ojo.slice(1)}` : `Agregada al carrito${C.lista.length > 1 ? ' de ' + deQuien(carro()) : ''}`, null, !!ojo);
   },
-  sumar() { f.sumando = true; redraw(); }, nosumar() { f.sumando = false; redraw(); scrollTo(0, 0); },
-  sacar(d) { f.carro.splice(d.i, 1); redraw(); },
-  sell() {
-    const m = f.pid && faltaVenta();
-    if (m) return err(m);
-    const g = { ...f }, v = [...g.carro, ...(g.pid ? [g] : [])], rs = v.filter(x => x.rid).map(x => ({ ...S.res.find(r => r.id === x.rid) }));
-    f.grupo ??= uuid();
-    guardar(() => db.rpc('vender_varias', { p_grupo: f.grupo, p_pago: g.pay, p_prendas: v.map(x => ({ id: x.op, prenda: x.pid, talla: x.size, precio: num(x.price), reserva: x.rid ?? null })) }),
-      { msg: v.length > 1 ? `Venta de ${v.length} prendas guardada` : 'Venta guardada', luego: 'inicio', deshacer: async () => {
-        for (const x of v) await db.rpc('devolver', { p_venta: x.op });
-        for (const r of rs) await db.rpc('reservar', { p_id: r.id, p_prenda: r.pid, p_talla: r.size, p_clienta: r.who });
-      } });
+  sacar(d) { carro().items.splice(d.i, 1); redraw(); },
+  verCarro: () => go('carrito'), masprendas: () => go('vender'),
+  abrir(d) { C.activo = d.v; if (f.pid && f.size && !f.rid && libre(f.pid, f.size) < 1) f.size = null; redraw(); },
+  otraClienta() { nuevoCarro(); redraw(); toast(`Carrito de ${deQuien(carro())} abierto. El otro queda guardado.`); },
+  botarCarro() {
+    const c = carro();
+    sacarCarro(c.id);
+    go(carro().items.length ? 'carrito' : 'vender');
+    toast(`Carrito de ${deQuien(c)} borrado`, c.items.length ? async () => { if (C.lista.some(x => x.n === c.n)) c.n = Math.max(...C.lista.map(x => x.n)) + 1; C.lista.push(c); C.activo = c.id; } : null);
   },
+  sell() { const m = faltaVenta(); m ? err(m) : cobrar([{ ...f }], f.pay, f.op); },
+  venderCarro() { const c = carro(); cobrar([...c.items], c.pay, c.id, () => sacarCarro(c.id)); },
   venta: d => go('venta', { vid: d.v }),
   dev() { f.dev = true; redraw(); $('#dev').scrollIntoView({ block: 'nearest' }); }, nodev() { f.dev = false; redraw(); },
   ret() { const id = f.vid; guardar(() => db.rpc('devolver', { p_venta: id }), { msg: 'Devolución: volvió al stock', luego: 'ganancias' }); },
@@ -438,9 +531,11 @@ const A = {
   res() {
     if (!f.size) return err('Primero elige una talla.');
     if (!(f.who || '').trim()) return err('Escribe el nombre de la clienta.');
+    if (num(f.abono) > item(f.pid).price) return err('El abono es mayor que el precio de la prenda.');
+    if (f.vence && f.vence < hoy()) return err('Esa fecha ya pasó. Elige otra.');
     f.op ??= uuid();
     const g = { ...f };
-    guardar(() => db.rpc('reservar', { p_id: g.op, p_prenda: g.pid, p_talla: g.size, p_clienta: g.who }), { msg: 'Prenda reservada', luego: 'inicio', deshacer: () => db.rpc('soltar_reserva', { p_id: g.op }) });
+    guardar(() => reservar({ ...g, id: g.op }), { msg: 'Prenda reservada', luego: 'inicio', deshacer: () => db.rpc('soltar_reserva', { p_id: g.op }) });
   },
   saveitem() {
     if (preparando) return err('Espera un momento, estoy preparando las fotos.');
@@ -465,18 +560,31 @@ const A = {
     const l = { ...S.lots.find(l => l.id === f.lot) }, c = (n, m) => db.rpc('corregir_lote', { p_lote: l.id, p_quedan: n, p_costo: m }), g = { ...f };
     guardar(() => c(num(g.left), num(g.cost)), { msg: 'Corrección guardada', luego: 'stock', deshacer: () => c(l.left, l.cost) });
   },
-  resell(d) { const r = S.res.find(r => r.id === d.v); go('vender', elegir(r.pid, { size: r.size, rid: r.id })); },
+  resell(d) {
+    const r = S.res.find(r => r.id === d.v), c = C.lista.find(c => c.items.some(x => x.rid === d.v));
+    if (c) { C.activo = c.id; return go('carrito'); } // ya está en un carrito
+    go('vender', elegir(r.pid, { size: r.size, rid: r.id }));
+  },
   unres(d) {
     const r = S.res.find(r => r.id === d.v);
-    guardar(() => db.rpc('soltar_reserva', { p_id: r.id }), { msg: 'Reserva soltada', deshacer: () => db.rpc('reservar', { p_id: r.id, p_prenda: r.pid, p_talla: r.size, p_clienta: r.who }) });
+    guardar(() => db.rpc('soltar_reserva', { p_id: r.id }), { msg: r.abono ? `Reserva soltada. Había abonado ${$$(r.abono)}` : 'Reserva soltada', deshacer: () => reservar(r) });
   },
+  mas() { f.mas = true; redraw('#abono'); },
+  agotarse: () => go('agotarse'), gastos: () => go('gastos'),
+  addgasto() {
+    if (!num(f.monto)) return err('Escribe cuánto gastaste.');
+    if (!f.fecha || f.fecha > hoy()) return err('Revisa la fecha del gasto.');
+    const g = { ...f, id: f.op };
+    guardar(() => agregarGasto(g), { msg: 'Gasto guardado', luego: 'gastos', deshacer: () => db.rpc('borrar_gasto', { p_id: g.id }) });
+  },
+  delgasto(d) { const g = S.gastos.find(g => g.id === d.v); guardar(() => db.rpc('borrar_gasto', { p_id: g.id }), { msg: 'Gasto borrado', deshacer: () => agregarGasto(g) }); },
   savecfg() {
     const c = f.cfg;
     guardar(() => db.rpc('guardar_ajustes', { p_modo: c.mode, p_redondeo: c.round, p_comision: c.fee, p_formal: c.formal, p_pct: c.pct }), { msg: 'Ajustes guardados', luego: 'inicio' });
   },
   pdf: () => descargar('pdf', async () => {
     await recargar();
-    return (await informes()).pdf({ cuantas, ventas: since(PERIODOS[f.dper]), periodo: f.dper, tallas: sizesOf, items: S.items, lots: S.lots, res: S.res });
+    return (await informes()).pdf({ cuantas, ventas: since(PERIODOS[f.dper]), gastos: since(PERIODOS[f.dper], S.gastos), periodo: f.dper, tallas: sizesOf, items: S.items, lots: S.lots, res: S.res });
   }),
   excel: () => descargar('xlsx', async () => (await informes()).excel(await db.respaldo(), TALLAS.Accesorios)),
   backup: () => descargar('json', async () => new Blob([JSON.stringify(await db.respaldo(), null, 1)], { type: 'application/json' })),
@@ -510,9 +618,10 @@ document.addEventListener('input', e => {
   const t = e.target, i = t.id;
   if (t.tagName === 'SELECT') return A.set({ k: t.dataset.k, v: t.value });
   if (t.type === 'file' || ['mail', 'pass'].includes(i)) return;
-  if (['price', 'cost', 'newp', 'edit'].includes(i)) { const n = num(t.value); f[i] = n; t.value = n ? $$(n) : ''; if (i === 'newp') f.manual = true; calc(); }
+  if (['price', 'cost', 'newp', 'edit', 'monto', 'abono'].includes(i)) { const n = num(t.value); f[i] = n; t.value = n ? $$(n) : ''; if (i === 'newp') f.manual = true; calc(); }
   else if (i === 'pc') { f.pct = Math.min(S.cfg.mode === 'margen' ? 95 : 900, Math.max(0, dec(t.value))); f.manual = false; calc(); }
   else if (t.dataset.cat) { f.cfg.pct[t.dataset.cat] = Math.min(num(t.value), f.cfg.mode === 'margen' ? 95 : 900); calc(); }
+  else if (i === 'clienta') { carro().nombre = t.value; guardarCarros(); const b = $('.quien [aria-pressed=true]'); if (b) b.textContent = `${deQuien(carro())} (${carro().items.length})`; }
   else if (i === 'brillo') elegirTono({ v: t.value / 100 });
   else if (i === 'fee') f.cfg.fee = Math.min(30, Math.max(0, dec(t.value)));
   else { f[i] = t.value; list(); }
@@ -574,6 +683,6 @@ if (!db.configurada) mensaje('<h1>Falta conectar</h1><p class="mut" style="text-
 else db.alCambiarSesion((evento, nueva) => {
   const antes = sesion?.user.id;
   sesion = nueva;
-  if (!nueva) { S = null; f = {}; $('#toast').hidden = true; pantallaLogin(); }
-  else if (antes !== nueva.user.id) { S = null; setTimeout(iniciar); } // fuera del callback: supabase-js se bloquea si se consulta aquí dentro
+  if (!nueva) { S = C = null; f = {}; $('#toast').hidden = true; pantallaLogin(); }
+  else if (antes !== nueva.user.id) { S = C = null; setTimeout(iniciar); } // fuera del callback: supabase-js se bloquea si se consulta aquí dentro
 });

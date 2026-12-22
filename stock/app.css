@@ -43,3 +43,8 @@ nav[hidden]{display:none}
 .go.del{color:var(--bad)}.box .go.del{background:var(--bad);color:#fff}
 .fotos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.fotos div{display:grid;gap:6px;align-content:start;text-align:center;font-size:14px}.fotos img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px}.fotos b{min-height:44px;display:grid;place-items:center}
 .galeria{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:14px 0}.galeria img{flex:none;max-width:85%;height:320px;object-fit:contain;border-radius:18px;scroll-snap-align:start;background:var(--card)}
+.aviso{display:block;color:var(--bad);font-size:14px;font-weight:600}.mas{margin-top:12px;padding:10px 14px}
+.row>span>span{display:block}.row a{color:inherit;white-space:nowrap}.reserva{flex-wrap:wrap}.reserva>span:not(.th){flex:1 1 calc(100% - 70px)}.reserva button{flex:1}
+.go svg{width:24px;height:24px;vertical-align:-6px;margin-right:8px}.quien{margin-bottom:14px}
+nav .barra{position:absolute;inset:auto 0 100%;margin:0 auto 8px;width:calc(100% - 32px);max-width:608px;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 16px;font-size:16px;color:#2b0c20;background:var(--gold);box-shadow:0 4px 14px #0004}.barra span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#toast.alto{bottom:150px}

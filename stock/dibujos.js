@@ -7,6 +7,7 @@ export const fondo = c => c === 'Estampado' ? 'conic-gradient(#d92b84,#cf9f3f,#1
 export const tinte = c => `color-mix(in srgb,${c === 'Estampado' ? '#d92b84' : COL[c] || '#999'} 22%,var(--card))`;
 
 const I = {
+  cart: 'M3 4h3l2.4 11h9.8L20.5 7.5H7M10 20h.01M17 20h.01',
   home: 'M3 11 12 4l9 7v9h-6v-6H9v6H3z', sell: 'M4 4h9l8 8-9 9-8-8zM8.5 8.5h.01', in: 'M12 3v11m-5-5 5 5 5-5M4 20h16',
   find: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21', win: 'M4 20V10m6 10V4m6 16v-7m4 7H2',
 };
