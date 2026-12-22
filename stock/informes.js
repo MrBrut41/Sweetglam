@@ -1,5 +1,5 @@
 // Descargas para leer o trabajar los datos: PDF y Excel. Se carga solo cuando se pide una.
-import { parts } from './precios.js?v=20261222184246';
+import { parts } from './precios.js?v=20261222185421';
 
 const pesos = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('es-CL');
 const fecha = t => new Date(t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -18,8 +18,8 @@ const limpio = s => String(s).normalize('NFC').replace(/[^\x20-\x7e\u00a1-\u00ff
 const CIRUELA = [74, 18, 56], GRIS = [117, 86, 106], ROSA = [251, 238, 243];
 
 export async function pdf({ cuantas, items, lots, res, ventas, gastos, periodo, tallas }) {
-  await script('vendor/jspdf.js?v=20261222184246');
-  await script('vendor/autotable.js?v=20261222184246');
+  await script('vendor/jspdf.js?v=20261222185421');
+  await script('vendor/autotable.js?v=20261222185421');
   const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'letter' }), M = 14, W = d.internal.pageSize.getWidth();
   const logo = new Image();
   logo.src = 'icon-192.png';
@@ -84,7 +84,7 @@ export async function pdf({ cuantas, items, lots, res, ventas, gastos, periodo, 
 // ---------- Excel ----------
 // Recibe las tablas completas. Cada hoja lleva una fila por dato, para filtrar y sumar.
 export async function excel(r, tallas) {
-  const { default: escribir } = await import('./vendor/excel.js?v=20261222184246');
+  const { default: escribir } = await import('./vendor/excel.js?v=20261222185421');
   const P = Object.fromEntries(r.prendas.map(p => [p.id, p])), L = Object.fromEntries(r.lotes.map(l => [l.id, l])), quien = Object.fromEntries(r.miembros.map(m => [m.user_id, m.nombre]));
   // Excel no guarda zona horaria: se escribe la hora de Chile tal como se ve en el celular.
   const dia = t => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4); };
