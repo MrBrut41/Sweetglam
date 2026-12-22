@@ -1,5 +1,5 @@
 /* Estilo de vidrio, encima de app.css.
-   El desenfoque real (backdrop-filter) va solo en el menú, que es donde algo pasa por detrás.
+   El desenfoque real (backdrop-filter) va solo en el menú y en la barra del tipo de prenda, que es donde algo pasa por detrás.
    Lo demás es translúcido sobre un fondo ya difuminado: se ve igual y no pone lento el celular. */
 :root{
   --bg:light-dark(#ffeaf3,#1d0817);--ink:light-dark(#2b0c20,#fff4f9);--mut:light-dark(#664057,#eccfdf);
@@ -81,3 +81,16 @@ main{padding-top:calc(20px + env(safe-area-inset-top,0px))}
 @keyframes entra{from{opacity:0;transform:scale(.7)}}
 @keyframes luz{from{opacity:1;transform:translateX(-90%)}to{opacity:1;transform:translateX(90%)}}
 @keyframes destello{0%,70%,100%{opacity:0;transform:scale(.3) rotate(-45deg)}35%{opacity:1;transform:scale(1) rotate(0)}}
+
+/* Ingresar mercadería: primero se elige el tipo con su ícono, y ese ícono queda siempre a la vista */
+.elige{font-size:18px;font-weight:600;margin-bottom:14px}
+.tipo{display:block;border-radius:23%;aspect-ratio:1;background:light-dark(#ffffff8c,#ffffffb8)}
+.tipos{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.tipos button{grid-column:span 2;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 6px 12px;border-radius:24px;font-size:14px;font-weight:600;line-height:1.2}
+.tipos button:nth-child(-n+2){grid-column:span 3;font-size:17px;padding:14px 10px}
+.tipos .tipo{width:100%;max-width:170px}
+.tipos [aria-pressed=true]{border:2px solid #ff7dbb}
+.puesto{position:sticky;top:calc(8px + env(safe-area-inset-top,0px));z-index:1;display:flex;align-items:center;gap:12px;margin-bottom:16px;padding:8px 12px 8px 8px;border:1px solid var(--line);border-radius:22px;box-shadow:var(--brillo);
+  background:var(--barra);-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6)}
+.puesto .tipo{width:60px;flex:none}.puesto>span{flex:1;line-height:1.25}.puesto span span{display:block}.puesto b{font-size:19px}
+html{scroll-padding:100px 0 110px}

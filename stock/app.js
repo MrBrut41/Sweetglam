@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222200133';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222200133';
-import { parts, suggest, real } from './precios.js?v=20261222200133';
+import * as db from './datos.js?v=20261222200907';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222200907';
+import { parts, suggest, real } from './precios.js?v=20261222200907';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -20,7 +20,7 @@ const TERMINA = {
   no: { txt: 'Sin redondear', nota: '' },
 };
 const PERIODOS = { 'Últimos 7 días': 7, 'Últimos 30 días': 30, 'Último año': 365, 'Todas las ventas': 36500 };
-const VERSION = '20261222200133'; // la pone publicar.sh
+const VERSION = '20261222200907'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -108,6 +108,8 @@ const when = t => {
 // ---------- Piezas de pantalla ----------
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
+// Ícono de cada tipo de prenda: web/tipo-*.webp
+const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222200907">`;
 const lista = (a, k, cur) => `<select id="${k}" data-k="${k}">${a.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
@@ -159,7 +161,7 @@ function desglose(x) {
 
 // Destellos sobre las estrellas que ya trae el logo: posición y tamaño en % del círculo.
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222200133" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222200907" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
 const V = {
@@ -218,11 +220,12 @@ const V = {
   },
   ingresar() {
     const old = f.pid && item(f.pid);
-    f.cat ??= 'Vestidos'; f.doc ??= 'boleta'; f.cols ??= old ? { [old.color]: { on: true, qty: {}, fotos: [], op: uuid() } } : {};
+    if (!old && !f.cat) return top_('Ingresar mercadería') + `<p class="elige">¿Qué vas a ingresar?</p><div class="tipos">${CATS.map(c => `<button data-a="tipo" data-v="${c}" aria-pressed="${c === f.antes}">${icono(c)}${c}</button>`).join('')}</div>`;
+    f.doc ??= 'boleta'; f.cols ??= old ? { [old.color]: { on: true, qty: {}, fotos: [], op: uuid() } } : {};
     const cat = old ? old.cat : f.cat, cols = marcados();
-    return top_('Ingresar mercadería') + (old
+    return top_('Ingresar mercadería') + `<div class="puesto">${icono(cat)}<span><span class="mut">Estás ingresando</span><b>${cat}</b></span>${old ? '' : '<button data-a="tipos">Cambiar</button>'}</div>` + (old
       ? `<div class="row">${fig(old)}<span><b>${esc(old.name)}</b><span class="mut">Se suma al stock que ya existe</span></span><button data-a="clear">Es otra</button></div>`
-      : `<label for="cat" style="margin-top:0">Tipo de prenda</label>${lista(CATS, 'cat', f.cat)}<label for="name">Nombre</label><input id="name" maxlength="120" placeholder="Vestido largo satín" value="${esc(f.name)}"><label>¿En qué colores llegó?</label>${variosColores()}<p class="mut" style="margin-top:8px">Marca todos los que llegaron. Si la prenda mezcla varios colores, usa Estampado.</p>`) +
+      : `<label for="name">Nombre</label><input id="name" maxlength="120" placeholder="Vestido largo satín" value="${esc(f.name)}"><label>¿En qué colores llegó?</label>${variosColores()}<p class="mut" style="margin-top:8px">Marca todos los que llegaron. Si la prenda mezcla varios colores, usa Estampado.</p>`) +
     (old ? `<label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, old.color)}`
       : cols.map(c => `<div class="col"><h2><i style="background:${esc(fondo(c))}"></i>${esc(c)}</h2><label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, c)}${campoFotos(f.cols[c], c)}</div>`).join('')) +
     `    <label for="cost">¿Cuánto te costó cada una?</label><input id="cost" inputmode="numeric" placeholder="$10.000" value="${f.cost ? $$(num(f.cost)) : ''}">
@@ -400,7 +403,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222200133');
+const informes = () => import('./informes.js?v=20261222200907');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar) {
   if (ocupado) return;
@@ -448,8 +451,14 @@ const A = {
     else if (k === 'formal') f.cfg.formal = v !== 'Todavía no';
     else if (k === 'dtipo') { f.dtipo = v; f.desc = ''; }
     else if (k === 'cpay') carro().pay = v;
-    else { f[k] = v; if (k === 'cat') { for (const c in f.cols) f.cols[c].qty = {}; f.pct = null; } }
+    else f[k] = v;
     redraw(`[data-k="${k}"][data-v="${CSS.escape(v)}"],select[data-k="${k}"]`);
+  },
+  // Al cambiar de tipo se conserva lo escrito, menos las cantidades y el %, que dependen del tipo.
+  tipos() { f.antes = f.cat; f.cat = null; draw(); scrollTo(0, 0); },
+  tipo(d) {
+    if (f.antes && f.antes !== d.v) { for (const c in f.cols) f.cols[c].qty = {}; f.pct = null; }
+    f.cat = d.v; draw(); scrollTo(0, 0);
   },
   color(d) {
     const c = f.cols[d.v] ??= { on: false, qty: {}, fotos: [], op: uuid() };
