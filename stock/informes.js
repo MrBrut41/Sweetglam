@@ -1,5 +1,5 @@
 // Descargas para leer o trabajar los datos: PDF y Excel. Se carga solo cuando se pide una.
-import { parts } from './precios.js?v=20261222173939';
+import { parts } from './precios.js?v=20261222183443';
 
 const pesos = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('es-CL');
 const fecha = t => new Date(t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -17,9 +17,9 @@ const script = src => cargados[src] ??= new Promise((ok, mal) => {
 const limpio = s => String(s).normalize('NFC').replace(/[^\x20-\x7e\u00a1-\u00ff]/g, '').trim();
 const CIRUELA = [74, 18, 56], GRIS = [117, 86, 106], ROSA = [251, 238, 243];
 
-export async function pdf({ items, lots, res, ventas, periodo, tallas }) {
-  await script('vendor/jspdf.js?v=20261222173939');
-  await script('vendor/autotable.js?v=20261222173939');
+export async function pdf({ cuantas, items, lots, res, ventas, periodo, tallas }) {
+  await script('vendor/jspdf.js?v=20261222183443');
+  await script('vendor/autotable.js?v=20261222183443');
   const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'letter' }), M = 14, W = d.internal.pageSize.getWidth();
   const logo = new Image();
   logo.src = 'icon-192.png';
@@ -47,7 +47,7 @@ export async function pdf({ items, lots, res, ventas, periodo, tallas }) {
     ['Prendas en stock', String(suma(stock, p => p.n))],
     ['Lo que costó ese stock', pesos(suma(stock, p => p.costo))],
     ['Si se vende todo a su precio', pesos(suma(stock, p => p.n * p.price))],
-    ['Ventas del periodo', `${v.length.toLocaleString('es-CL')} por ${pesos(suma(v, x => x.price))}`],
+    ['Ventas del periodo', `${cuantas(v)} por ${pesos(suma(v, x => x.price))}`],
     ['Costo de lo vendido', pesos(suma(v, x => x.costoVenta))],
     ...(iva ? [['IVA de la venta', pesos(iva)]] : []), ...(fee ? [['Comisión de la máquina', pesos(fee)]] : []),
     ['Ganancia del periodo', pesos(suma(v, x => x.win))],
@@ -78,7 +78,7 @@ export async function pdf({ items, lots, res, ventas, periodo, tallas }) {
 // ---------- Excel ----------
 // Recibe las tablas completas. Cada hoja lleva una fila por dato, para filtrar y sumar.
 export async function excel(r, tallas) {
-  const { default: escribir } = await import('./vendor/excel.js?v=20261222173939');
+  const { default: escribir } = await import('./vendor/excel.js?v=20261222183443');
   const P = Object.fromEntries(r.prendas.map(p => [p.id, p])), L = Object.fromEntries(r.lotes.map(l => [l.id, l])), quien = Object.fromEntries(r.miembros.map(m => [m.user_id, m.nombre]));
   // Excel no guarda zona horaria: se escribe la hora de Chile tal como se ve en el celular.
   const dia = t => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4); };
@@ -98,15 +98,17 @@ export async function excel(r, tallas) {
   for (const x of r.reservas) reservadas[x.prenda_id + x.talla] = (reservadas[x.prenda_id + x.talla] || 0) + 1;
   for (const l of r.lotes) { const s = stock[l.prenda_id + l.talla] ??= { id: l.prenda_id, talla: l.talla, quedan: 0, costo: 0 }; s.quedan += l.quedan; s.costo += l.quedan * l.costo; }
   const filasStock = Object.values(stock).sort((a, b) => P[a.id].nombre.localeCompare(P[b.id].nombre, 'es') || P[a.id].color.localeCompare(P[b.id].color, 'es') || tallas.indexOf(a.talla) - tallas.indexOf(b.talla));
-  const ventas = [...r.ventas].sort(antes('vendida_en'));
+  const ventas = [...r.ventas].sort(antes('vendida_en')), numero = {};
+  for (const v of ventas) numero[v.grupo || v.id] ??= Object.keys(numero).length + 1; // las prendas de una misma venta llevan el mismo número
+  const cambiadas = new Set(ventas.map(v => v.cambio_de));
   const venta = [...prenda(v => v.prenda_id), T('Talla', v => v.talla, 8), T('Pago', v => v.pago), C('Precio', v => v.precio), C('Costo', v => Math.round(cuenta(v).cost)), C('IVA', v => Math.round(cuenta(v).iva)), C('Comisión', v => Math.round(cuenta(v).fee)), C('Ganancia', v => Math.round(cuenta(v).win)), T('Vendió', v => quien[v.vendida_por])];
 
   return escribir([
     hoja('Stock', filasStock, [...prenda(s => s.id), T('Talla', s => s.talla, 8), N('Quedan', s => s.quedan), N('Reservadas', s => reservadas[s.id + s.talla] || 0), C('Precio de venta', s => P[s.id].precio, 16), C('Costo total', s => s.costo)]),
-    hoja('Ventas', ventas.filter(v => !v.devuelta_en), [F('Fecha', v => v.vendida_en), ...venta]),
+    hoja('Ventas', ventas.filter(v => !v.devuelta_en), [N('N° venta', v => numero[v.grupo || v.id], 10), F('Fecha', v => v.vendida_en), ...venta, T('Cambio', v => v.cambio_de && 'Sí', 9)]),
     hoja('Compras', [...r.lotes].sort(antes('creado_en')), [F('Fecha', l => l.creado_en), ...prenda(l => l.prenda_id), T('Talla', l => l.talla, 8), N('Llegaron', l => l.cantidad), N('Quedan', l => l.quedan), C('Costo c/u', l => l.costo), T('Documento', l => l.documento), T('Ingresó', l => quien[l.creado_por])]),
     hoja('Reservas', [...r.reservas].sort(antes('creada_en')), [F('Fecha', x => x.creada_en), ...prenda(x => x.prenda_id), T('Talla', x => x.talla, 8), T('Clienta', x => x.clienta, 22)]),
-    hoja('Devoluciones', ventas.filter(v => v.devuelta_en), [F('Devuelta', v => v.devuelta_en), F('Vendida', v => v.vendida_en), ...venta]),
+    hoja('Devoluciones', ventas.filter(v => v.devuelta_en), [F('Devuelta', v => v.devuelta_en), F('Vendida', v => v.vendida_en), T('Motivo', v => cambiadas.has(v.id) ? 'Cambio' : 'Devolución'), ...venta]),
     hoja('Correcciones', [...r.correcciones].sort(antes('hecha_en')), [F('Fecha', c => c.hecha_en), ...prenda(c => L[c.lote_id].prenda_id), T('Talla', c => L[c.lote_id].talla, 8), N('Quedaban', c => c.quedan_antes), N('Quedaron', c => c.quedan_despues), C('Costo antes', c => c.costo_antes), C('Costo después', c => c.costo_despues), T('Corrigió', c => quien[c.hecha_por])]),
   ]).toBlob();
 }
