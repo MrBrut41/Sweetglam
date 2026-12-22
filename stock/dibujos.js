@@ -19,6 +19,7 @@ const SH = {
   'Trajes de baño': 'M28 14 33 34Q40 42 47 34L52 14 55 15 56 48Q54 62 62 74 48 78 43 92L37 92Q32 78 18 74 26 62 24 48L25 15Z',
   Enteritos: 'M29 14 34 26Q40 31 46 26L51 14 55 15 53 44 60 98H44L40 58 36 98H20L27 44 25 15Z',
   Tapados: 'M30 14 40 22 50 14 60 19 72 66 63 69 57 46 60 98H20L23 46 17 69 8 66 20 19Z',
+  Calzado: 'M8 79Q9 71 21 68Q40 63 53 42Q58 36 66 39Q72 45 71 56L68 66V90H63L61 71Q51 73 42 81Q36 86 26 86H13Q8 85 8 79Z',
   Accesorios: 'M16 44H64L70 88Q40 94 10 88Z',
 };
 const SOMBRA = {
@@ -26,6 +27,7 @@ const SOMBRA = {
   'Trajes de baño': 'M47 34 52 14 55 15 56 48Q54 62 62 74 48 78 43 92 50 60 47 34Z',
   Enteritos: 'M46 26 51 14 55 15 53 44 60 98H50L45 48Z',
   Tapados: 'M40 22 50 14 60 19 72 66 63 69 57 46 60 98H40Z',
+  Calzado: 'M8 81Q22 82 34 77Q48 68 60 66L69 60 68 66V90H63L61 71Q51 73 42 81Q36 86 26 86H13Q8 85 8 81Z',
   Accesorios: 'M46 44H64L70 88Q60 91 50 91Z',
 };
 const DETALLE = {
@@ -33,6 +35,7 @@ const DETALLE = {
   'Trajes de baño': '',
   Enteritos: '<path d="M27 43H53L53.400 47.500H26.500Z" fill="#f6d594"/>',
   Tapados: '<path d="M30 14 40 42 50 14" fill="none" stroke="#000" stroke-opacity=".3" stroke-width="2"/><circle cx="36" cy="54" r="2.200" fill="#f6d594"/><circle cx="36" cy="68" r="2.200" fill="#f6d594"/>',
+  Calzado: '<path d="M24 67Q29 73 38 71Q51 61 58 47" fill="none" stroke="#f6d594" stroke-width="2.200" stroke-linecap="round"/>',
   Accesorios: '<path d="M26 44Q28 18 40 18T54 44" fill="none" stroke="#d9a94e" stroke-width="4"/><circle cx="40" cy="58" r="4" fill="#f6d594"/>',
 };
 export const shape = (cat, c) => `<path d="${SH[cat]}" fill="${c}"/><path d="${SOMBRA[cat]}" fill="#000" opacity=".16"/>${DETALLE[cat]}`;
