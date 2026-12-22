@@ -1,5 +1,8 @@
 // Colores, íconos y dibujos de las prendas sin foto.
-export const COL = { Rojo: '#c21f3a', Fucsia: '#d92b84', Rosado: '#f0a3bd', Morado: '#6f3a9c', Azul: '#2450a4', Celeste: '#7ab8de', Verde: '#1f7a5a', Dorado: '#cf9f3f', Plateado: '#a9aeb8', Negro: '#2c2730', Blanco: '#f3efe9' };
+export const COL = { Rojo: '#c21f3a', Fucsia: '#d92b84', Rosado: '#f0a3bd', Morado: '#6f3a9c', Azul: '#2450a4', Celeste: '#7ab8de', Verde: '#1f7a5a', Dorado: '#cf9f3f', Plateado: '#a9aeb8', Negro: '#2c2730', Blanco: '#f3efe9', Estampado: 'url(#estampado)' };
+// Estampado no es un color liso: en los dibujos usa el patrón de index.html y en los botones, estos fondos.
+export const fondo = c => c === 'Estampado' ? 'conic-gradient(#d92b84,#cf9f3f,#1f7a5a,#7ab8de,#6f3a9c,#d92b84)' : COL[c];
+export const tinte = c => `color-mix(in srgb,${c === 'Estampado' ? '#d92b84' : COL[c] || '#999'} 22%,var(--card))`;
 
 const I = {
   home: 'M3 11 12 4l9 7v9h-6v-6H9v6H3z', sell: 'M4 4h9l8 8-9 9-8-8zM8.5 8.5h.01', in: 'M12 3v11m-5-5 5 5 5-5M4 20h16',

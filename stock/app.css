@@ -39,3 +39,4 @@ nav button{flex:1;max-width:120px;background:none;padding:4px;font-size:13px;dis
 .go:disabled{opacity:.6;cursor:wait}
 #toast.bad{background:#7d1624;border-color:#ff9a9f}
 nav[hidden]{display:none}
+.col{border-top:1px solid var(--line);margin-top:22px}.col h2{display:flex;align-items:center;gap:10px;margin:18px 0 0}.col h2 i{width:24px;height:24px;border-radius:50%;border:1px solid var(--line)}
