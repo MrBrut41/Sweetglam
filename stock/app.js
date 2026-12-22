@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222220129';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222220129';
-import { parts, suggest, real } from './precios.js?v=20261222220129';
+import * as db from './datos.js?v=20261222220802';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222220802';
+import { parts, suggest, real } from './precios.js?v=20261222220802';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -8,7 +8,7 @@ const $$ = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('e
 const num = s => Number(String(s ?? '').replace(/\D/g, '')) || 0;
 const dec = s => parseFloat(String(s).replace(',', '.')) || 0;
 const uuid = () => crypto.randomUUID();
-const NUMERO = '0.9.2'; // la que se ve en Ajustes: subirla en cada publicación
+const NUMERO = '0.9.2'; // la que se ve en Ajustes: no se sube por cambios mínimos
 const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
 const ROPA = ['XS', 'S', 'M', 'L', 'XL', '1XL', '2XL', '3XL'];
 const NUMEROS = Array.from({ length: 13 }, (_, i) => String(32 + i)); // del 32 al 44
@@ -23,8 +23,9 @@ const TERMINA = {
   cerrado: { txt: 'Precio cerrado', nota: ' El precio se cierra en miles, por eso el % final puede subir un poco.' },
   no: { txt: 'Sin redondear', nota: '' },
 };
-const RANGOS = ['Hoy', '7 días', 'Este mes', 'Mes pasado', '1 año', 'Todo']; // periodos de un informe
-const VERSION = '20261222220129'; // la pone publicar.sh
+const INFORMES = ['Ventas', 'Gastos', 'Stock']; // se marcan en cualquier combinación
+const RANGOS = ['Hoy', '7 días', 'Este mes', 'Mes pasado', '1 año', 'Todo', 'Elegir fechas']; // periodos de un informe
+const VERSION = '20261222220802'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -95,6 +96,10 @@ const since = (d, a = S.sales) => {
 // Desde y hasta cuándo (sin incluirlo) va cada periodo de un informe.
 function rango(k) {
   const n = new Date(), a = n.getFullYear(), m = n.getMonth(), d = n.getDate(), t = (...x) => new Date(...x).getTime(), fin = t(a, m, d + 1);
+  if (k === 'Elegir fechas') {
+    const [x, y] = [f.desde || hoy(), f.hasta || hoy()].sort(), h = new Date(y + 'T00:00'); // si las pusieron al revés, da lo mismo
+    return [new Date(x + 'T00:00').getTime(), h.setDate(h.getDate() + 1)];
+  }
   return { Hoy: [t(a, m, d), fin], '7 días': [t(a, m, d - 6), fin], 'Este mes': [t(a, m, 1), fin], 'Mes pasado': [t(a, m - 1, 1), t(a, m, 1)], '1 año': [t(a, m, d - 364), fin], Todo: [0, fin] }[k];
 }
 // Lo que trae el informe elegido. La pantalla, el PDF y el Excel parten de aquí.
@@ -104,6 +109,7 @@ function informe() {
   return { que: f.que, desde, hasta, costos: ver, ventas: de(S.sales), gastos: de(S.gastos),
     periodo: !desde ? `hasta el ${fin}` : dia(desde) === fin ? `del ${fin}` : `del ${dia(desde)} al ${fin}` };
 }
+const nombreInforme = () => f.que.length === INFORMES.length ? 'completo' : f.que.join('-');
 const gastado = d => since(d, S.gastos).reduce((a, g) => a + g.monto, 0);
 // Tallas que se vendieron hace poco y de las que queda una o ninguna libre. Primero las que más se venden.
 function porAgotarse() {
@@ -128,7 +134,7 @@ const when = t => {
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
 // Ícono de cada tipo de prenda: web/tipo-*.webp
-const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222220129">`;
+const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222220802">`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
   ? `<div class="box"><label for="otroNombre" style="margin-top:0">Nombre del color</label><input id="otroNombre" maxlength="30" placeholder="Verde agua" value="${esc(f.otroNombre)}"><label>Toca el tono en la rueda</label><div class="rueda" id="rueda" tabindex="0" role="group" aria-label="Rueda de colores. Muévete con las flechas."><i></i><b></b></div><label for="brillo">Más oscuro o más claro</label><input id="brillo" type="range" min="0" max="100" value="${Math.round(f.hsv.v * 100)}"><div class="row muestra"><span class="th" style="flex:none"></span><span><b>Así se va a ver</b><span class="mut">Para café, burdeo o negro, baja la barra.</span></span></div>${err_}${go_('addcolor', 'Agregar color')}${go_('nocolor', 'Cancelar', 'alt')}</div>`
@@ -187,15 +193,35 @@ function desglose(x) {
 
 // Destellos sobre las estrellas que ya trae el logo: posición y tamaño en % del círculo.
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222220129" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222220802" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
+// Resumen y detalle de lo marcado en Informes. Va aparte para refrescarlo sin cerrar el calendario.
+function resultado() {
+  const { ventas, gastos, periodo } = informe(), s = k => ventas.reduce((a, v) => a + parts(v)[k], 0), ga = gastos.reduce((a, g) => a + g.monto, 0);
+  const sumas = (nombres, a, k, monto) => nombres.map(n => [n, a.filter(x => x[k] === n).reduce((t, x) => t + x[monto], 0)]).filter(x => x[1]).map(x => ln(x[0], $$(x[1]))).join('');
+  const stock = S.items.filter(p => have(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'es') || a.color.localeCompare(b.color, 'es')), costo = (id = null) => S.lots.reduce((a, l) => a + (!id || l.pid === id ? l.left * l.cost : 0), 0);
+  const partes = {
+    Ventas: () => [ln(cuantas(ventas), $$(total(ventas)), 'total') + sumas(PAY, ventas, 'pay', 'price')
+      + (ver ? `<hr>${ln('Te costó', $$(-s('cost')))}${s('iva') ? ln('IVA de la venta', $$(-s('iva'))) : ''}${s('fee') ? ln('Comisión de la máquina', $$(-s('fee'))) : ''}${ga ? ln('Gastos del negocio', $$(-ga)) : ''}${ln('Ganancia', $$(s('win') - ga), 'total')}` : ''),
+    ventas.map(srow), 'No hay ventas en este periodo.'],
+    Gastos: () => [ln(`${gastos.length} ${gastos.length === 1 ? 'gasto' : 'gastos'}`, $$(ga), 'total') + sumas([...new Set(gastos.map(g => g.tipo))], gastos, 'tipo', 'monto'),
+      gastos.map(g => `<div class="row"><span><b>${esc(g.detalle || g.tipo)}</b><span class="mut">${when(g.at)}${g.detalle ? ' · ' + esc(g.tipo) : ''}</span></span><strong>${$$(g.monto)}</strong></div>`), 'No hay gastos en este periodo.'],
+    Stock: () => [ln(prendas(stock.reduce((a, p) => a + have(p.id), 0)), '', 'total') + ln('Si se vende todo a su precio', $$(stock.reduce((a, p) => a + have(p.id) * p.price, 0))) + (S.res.length ? ln('Reservadas', S.res.length) : '') + (ver ? ln('Lo que costó', $$(costo())) : ''),
+      stock.map(p => `<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${sinTalla(p) ? quedan(have(p.id)) : sizesOf(p).filter(z => have(p.id, z)).map(z => `${esc(z)} (${have(p.id, z)})`).join(', ')}</span>${ver ? `<span class="mut">costó ${$$(costo(p.id))}</span>` : ''}</span><strong>${$$(p.price)}</strong></div>`), 'No hay prendas en stock.'],
+  }, elegidas = f.que.map(q => [q, ...partes[q]()]), hay = elegidas.some(x => x[2].length), fechas = f.que.some(q => q !== 'Stock'), secretos = f.que.some(q => q !== 'Gastos'), costos = f.que.includes('Ventas') ? ['costos y ganancias', 'costos ni ganancias'] : ['los costos', 'los costos'];
+  return `<h2>Resumen ${secretos ? ojo() : ''}</h2><p class="mut">${fechas ? periodo[0].toUpperCase() + periodo.slice(1) + '.' : ''}${f.que.includes('Stock') ? ' El stock es lo que hay hoy.' : ''}</p>
+    ${elegidas.map(([q, resumen, filas, nada]) => `<div class="box" data-parte="${q}"><p class="mut">${q}</p>${filas.length ? resumen : `<p>${nada}</p>`}</div>`).join('')}
+    ${hay ? `${go_('pdf', 'Descargar en PDF')}${go_('excel', 'Descargar en Excel', 'alt')}${secretos ? `<p class="mut" id="trae" style="margin-top:8px">${ver ? `El archivo sale con ${costos[0]}. Para sacarlos, cierra el ojito.` : `El archivo sale sin ${costos[1]}. Para incluirlos, toca el ojito.`}</p>` : ''}` : ''}
+    ${elegidas.filter(x => x[2].length).map(([q, , filas]) => `<h2>${q}</h2>${filas.slice(0, f.enteras?.includes(q) ? filas.length : 10).join('')}${filas.length > 10 && !f.enteras?.includes(q) ? `<button class="go alt" data-a="entera" data-v="${q}">Ver los ${filas.length}</button>` : ''}`).join('')}`;
+}
+
 const V = {
   inicio() {
     const w = since(30).reduce((a, x) => a + parts(x).win, 0) - gastado(30), pa = porAgotarse(), n = S.items.reduce((a, p) => a + have(p.id), 0);
     return `<div class="hero"><div class="r"><button data-a="go" data-v="ajustes">Ajustes</button>${logo()}<button data-a="salir">Salir</button></div><div class="cristal"><b>${tapado($$(w))} ${ojo()}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p></div></div>
     ${f.salir ? `<div class="box" id="salir"><p><b>¿Cerrar la sesión de ${esc(S.yo.nombre)}?</b></p><p class="mut">Para volver a entrar vas a necesitar el correo y la clave.</p>${go_('nosalir', 'No, seguir aquí', 'alt')}${go_('logout', 'Sí, cerrar sesión')}</div>` : ''}
-    <div class="big">${[['vender', 'Vender'], ['ingresar', 'Ingresar mercadería'], ['stock', 'Buscar prenda'], ['ganancias', 'Historial de ventas']].map(([v, t]) => `<button${v === 'vender' ? ' class="p"' : ''} data-a="go" data-v="${v}"><img alt="" width="96" height="96" src="inicio-${v}.webp?v=20261222220129">${t}</button>`).join('')}</div>
+    <div class="big">${[['vender', 'Vender'], ['ingresar', 'Ingresar mercadería'], ['stock', 'Buscar prenda'], ['ganancias', 'Historial de ventas']].map(([v, t]) => `<button${v === 'vender' ? ' class="p"' : ''} data-a="go" data-v="${v}"><img alt="" width="96" height="96" src="inicio-${v}.webp?v=20261222220802">${t}</button>`).join('')}</div>
     ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(rrow).join('')}` : ''}
     ${pa.length ? `<h2>Por agotarse</h2>${pa.slice(0, 3).map(arow).join('')}${pa.length > 3 ? go_('agotarse', `Ver las ${pa.length}`, 'alt') : ''}` : ''}
     <h2>Últimas ventas</h2>${S.sales.slice(0, 4).map(srow).join('') || '<p class="mut">Todavía no hay ventas.</p>'}`;
@@ -301,25 +327,10 @@ const V = {
     ${old.length ? `<h2>Más de 60 días sin venderse</h2>${old.map(p => prow(p, 'open')).join('')}` : ''}`;
   },
   informes() {
-    f.que ??= 'Ventas'; f.rango ??= 'Este mes';
-    const { ventas, gastos, periodo } = informe(), s = k => ventas.reduce((a, v) => a + parts(v)[k], 0), ga = gastos.reduce((a, g) => a + g.monto, 0);
-    const sumas = (nombres, a, k, monto) => nombres.map(n => [n, a.filter(x => x[k] === n).reduce((t, x) => t + x[monto], 0)]).filter(x => x[1]).map(x => ln(x[0], $$(x[1]))).join('');
-    const stock = S.items.filter(p => have(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'es') || a.color.localeCompare(b.color, 'es')), costo = (id = null) => S.lots.reduce((a, l) => a + (!id || l.pid === id ? l.left * l.cost : 0), 0);
-    const [resumen, filas, nada] = {
-      Ventas: () => [ln(cuantas(ventas), $$(total(ventas)), 'total') + sumas(PAY, ventas, 'pay', 'price')
-        + (ver ? `<hr>${ln('Te costó', $$(-s('cost')))}${s('iva') ? ln('IVA de la venta', $$(-s('iva'))) : ''}${s('fee') ? ln('Comisión de la máquina', $$(-s('fee'))) : ''}${ga ? ln('Gastos del negocio', $$(-ga)) : ''}${ln('Ganancia', $$(s('win') - ga), 'total')}` : ''),
-      ventas.map(srow), 'No hay ventas en este periodo.'],
-      Gastos: () => [ln(`${gastos.length} ${gastos.length === 1 ? 'gasto' : 'gastos'}`, $$(ga), 'total') + sumas([...new Set(gastos.map(g => g.tipo))], gastos, 'tipo', 'monto'),
-        gastos.map(g => `<div class="row"><span><b>${esc(g.detalle || g.tipo)}</b><span class="mut">${when(g.at)}${g.detalle ? ' · ' + esc(g.tipo) : ''}</span></span><strong>${$$(g.monto)}</strong></div>`), 'No hay gastos en este periodo.'],
-      Stock: () => [ln(prendas(stock.reduce((a, p) => a + have(p.id), 0)), '', 'total') + ln('Si se vende todo a su precio', $$(stock.reduce((a, p) => a + have(p.id) * p.price, 0))) + (S.res.length ? ln('Reservadas', S.res.length) : '') + (ver ? ln('Lo que costó', $$(costo())) : ''),
-        stock.map(p => `<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${sinTalla(p) ? quedan(have(p.id)) : sizesOf(p).filter(z => have(p.id, z)).map(z => `${esc(z)} (${have(p.id, z)})`).join(', ')}</span>${ver ? `<span class="mut">costó ${$$(costo(p.id))}</span>` : ''}</span><strong>${$$(p.price)}</strong></div>`), 'No hay prendas en stock.'],
-    }[f.que]();
-    return top_('Informes', 'ganancias') + `<label style="margin-top:0">¿Qué quieres ver?</label>${chips(['Ventas', 'Gastos', 'Stock'], 'que', f.que)}
-    ${f.que === 'Stock' ? '' : `<label>¿De cuándo?</label>${chips(RANGOS, 'rango', f.rango)}`}
-    <h2>${f.que} ${f.que === 'Gastos' ? '' : ojo()}</h2><p class="mut">${f.que === 'Stock' ? 'Lo que hay hoy.' : periodo[0].toUpperCase() + periodo.slice(1) + '.'}</p>
-    ${filas.length ? `<div class="box" id="resumen">${resumen}</div>
-    ${go_('pdf', 'Descargar en PDF')}${go_('excel', 'Descargar en Excel', 'alt')}${f.que === 'Gastos' ? '' : `<p class="mut" id="trae" style="margin-top:8px">${ver ? `El archivo sale con ${f.que === 'Stock' ? 'los costos' : 'costos y ganancias'}. Para sacarlos, cierra el ojito.` : `El archivo sale sin ${f.que === 'Stock' ? 'los costos' : 'costos ni ganancias'}. Para incluirlos, toca el ojito.`}</p>`}
-    <h2>Detalle</h2>${filas.slice(0, f.todas ? filas.length : 10).join('')}${filas.length > 10 && !f.todas ? go_('todas', `Ver los ${filas.length}`, 'alt') : ''}` : `<p class="mut" style="padding:20px 0">${nada}</p>`}`;
+    f.que ??= ['Ventas']; f.rango ??= 'Este mes'; f.desde ??= hoy().slice(0, 8) + '01'; f.hasta ??= hoy();
+    return top_('Informes', 'ganancias') + `<label style="margin-top:0">¿Qué quieres ver? Puedes marcar varias</label><div class="chips">${INFORMES.map(q => `<button data-a="que" data-v="${q}" aria-pressed="${f.que.includes(q)}">${q}</button>`).join('')}</div>
+    ${f.que.some(q => q !== 'Stock') ? `<label>¿De cuándo?</label>${chips(RANGOS, 'rango', f.rango)}${f.rango === 'Elegir fechas' ? `<div class="fechas"><div><label for="desde">Desde</label><input id="desde" type="date" max="${hoy()}" value="${f.desde}"></div><div><label for="hasta">Hasta</label><input id="hasta" type="date" max="${hoy()}" value="${f.hasta}"></div></div>` : ''}` : ''}
+    <div id="resultado">${resultado()}</div>`;
   },
   ajustes() {
     const c = f.cfg ??= structuredClone(S.cfg);
@@ -452,7 +463,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222220129');
+const informes = () => import('./informes.js?v=20261222220802');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar, nombre = 'respaldo') {
   if (ocupado) return;
@@ -644,6 +655,12 @@ const A = {
   },
   brillar() { const l = $('.logo'); l.classList.remove('entra', 'brilla'); void l.offsetWidth; l.classList.add('brilla'); },
   ojo() { ver = !ver; redraw('.ojo'); },
+  que({ v }) {
+    if (f.que.length === 1 && f.que[0] === v) return toast('Deja marcada al menos una.');
+    f.que = INFORMES.filter(q => f.que.includes(q) !== (q === v));
+    redraw(`[data-a=que][data-v="${v}"]`);
+  },
+  entera(d) { f.enteras = [...(f.enteras || []), d.v]; redraw(); },
   todas() { f.todas = true; redraw(); },
   mas() { f.mas = true; redraw('#abono'); },
   agotarse: () => go('agotarse'), informes: () => go('informes'), gastos: () => go('gastos'),
@@ -661,11 +678,11 @@ const A = {
   // El archivo trae lo mismo que se eligió en pantalla, con o sin costos según el ojito al momento de tocar.
   pdf() {
     const costos = ver;
-    descargar('pdf', async () => { await recargar(); return (await informes()).pdf({ ...informe(), costos, cuantas, tallas: sizesOf, items: S.items, lots: S.lots, res: S.res }); }, f.que);
+    descargar('pdf', async () => { await recargar(); return (await informes()).pdf({ ...informe(), costos, cuantas, tallas: sizesOf, items: S.items, lots: S.lots, res: S.res }); }, nombreInforme());
   },
   excel() {
     const i = informe();
-    descargar('xlsx', async () => (await informes()).excel(await db.respaldo(), [UNICA, ...ROPA, ...NUMEROS], i), f.que);
+    descargar('xlsx', async () => (await informes()).excel(await db.respaldo(), [UNICA, ...ROPA, ...NUMEROS], i), nombreInforme());
   },
   backup: () => descargar('json', async () => new Blob([JSON.stringify(await db.respaldo(), null, 1)], { type: 'application/json' })),
   salir() { f.salir = true; redraw(); $('#salir').scrollIntoView({ block: 'nearest' }); }, nosalir() { f.salir = false; redraw(); },
@@ -709,6 +726,7 @@ document.addEventListener('input', e => {
   else if (i === 'pc') { f.pct = Math.min(S.cfg.mode === 'margen' ? 95 : 900, Math.max(0, dec(t.value))); f.manual = false; calc(); }
   else if (t.dataset.cat) { f.cfg.pct[t.dataset.cat] = Math.min(num(t.value), f.cfg.mode === 'margen' ? 95 : 900); calc(); }
   else if (i === 'clienta') { carro().nombre = t.value; guardarCarros(); const b = $('.quien [aria-pressed=true]'); if (b) b.textContent = `${deQuien(carro())} (${carro().items.length})`; }
+  else if (['desde', 'hasta'].includes(i)) { f[i] = t.value; $('#resultado').innerHTML = resultado(); }
   else if (i === 'brillo') elegirTono({ v: t.value / 100 });
   else if (i === 'fee') f.cfg.fee = Math.min(30, Math.max(0, dec(t.value)));
   else { f[i] = t.value; list(); }

@@ -110,3 +110,4 @@ html{scroll-padding:100px 0 110px}
 /* Informes: separa las ventas de los costos */
 .box hr{border:0;border-top:1px solid var(--borde);margin:10px 0}
 .box .l span{min-width:0}.box .l b{flex:none}
+.fechas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fechas input{-webkit-appearance:none;appearance:none}

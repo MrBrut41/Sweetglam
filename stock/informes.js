@@ -1,5 +1,5 @@
 // Descargas para leer o trabajar los datos: PDF y Excel. Se carga solo cuando se pide una.
-import { parts } from './precios.js?v=20261222220129';
+import { parts } from './precios.js?v=20261222220802';
 
 const pesos = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('es-CL');
 const fecha = t => new Date(t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -19,16 +19,16 @@ const CIRUELA = [74, 18, 56], GRIS = [117, 86, 106], ROSA = [251, 238, 243];
 
 const talla = z => z === 'Única' ? '' : z; // los accesorios no llevan talla
 
-// que: 'Ventas', 'Gastos' o 'Stock'. costos: si se incluyen costos y ganancias.
+// que: lista con 'Ventas', 'Gastos' o 'Stock'. costos: si se incluyen costos y ganancias.
 export async function pdf({ que, costos, periodo, cuantas, items, lots, res, ventas, gastos, tallas }) {
-  await script('vendor/jspdf.js?v=20261222220129');
-  await script('vendor/autotable.js?v=20261222220129');
+  await script('vendor/jspdf.js?v=20261222220802');
+  await script('vendor/autotable.js?v=20261222220802');
   const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'letter' }), M = 14, W = d.internal.pageSize.getWidth();
   const logo = new Image();
   logo.src = 'icon-192.png';
   await logo.decode().then(() => d.addImage(logo, 'PNG', M, 10, 18, 18)).catch(() => {});
   d.setTextColor(...CIRUELA).setFont('helvetica', 'bold').setFontSize(18).text('Tiendita Sweetglam', M + 23, 18);
-  d.setTextColor(...GRIS).setFont('helvetica', 'normal').setFontSize(10).text(que === 'Stock' ? `Stock al ${fecha(Date.now())}` : `${que} ${periodo}`, M + 23, 24);
+  d.setTextColor(...GRIS).setFont('helvetica', 'normal').setFontSize(10).text([que.filter(q => q !== 'Stock').map((q, i) => i ? q.toLowerCase() : q).join(' y ') + ` ${periodo}`, `Stock al ${fecha(Date.now())}`].slice(que.some(q => q !== 'Stock') ? 0 : 1, que.includes('Stock') ? 2 : 1).join('. '), M + 23, 24);
 
   const stock = items.map(p => {
     const l = lots.filter(x => x.pid === p.id && x.left > 0), n = suma(l, x => x.left);
@@ -45,30 +45,33 @@ export async function pdf({ que, costos, periodo, cuantas, items, lots, res, ven
   const alinear = (...c) => h => { if (h.section !== 'body' && c.includes(h.column.index)) h.cell.styles.halign = 'right'; };
 
   const iva = suma(v, x => x.iva), fee = suma(v, x => x.fee), ga = suma(gastos, g => g.monto);
-  const resumen = filas => { titulo('Resumen'); tabla({ theme: 'plain', columnStyles: { 0: { cellWidth: 62 }, 1: { fontStyle: 'bold' } }, body: filas.filter(Boolean) }); };
+  const resumen = filas => { tabla({ theme: 'plain', columnStyles: { 0: { cellWidth: 62 }, 1: { fontStyle: 'bold' } }, body: filas.filter(Boolean) }); y += 5; };
   const porGrupo = (a, k, monto) => Object.entries(a.reduce((t, x) => ({ ...t, [x[k]]: (t[x[k]] || 0) + x[monto] }), {})).map(([n, x]) => [n, pesos(x)]);
 
-  if (que === 'Ventas') {
+  if (que.includes('Ventas')) titulo('Ventas');
+  if (que.includes('Ventas') && !v.length) nota('No hay ventas en este periodo.');
+  else if (que.includes('Ventas')) {
     resumen([
       ['Ventas', `${cuantas(v)} por ${pesos(suma(v, x => x.price))}`], ...porGrupo(v, 'pay', 'price').map(([n, x]) => [`Pagado con ${n.toLowerCase()}`, x]),
       ...(costos ? [['Costo de lo vendido', pesos(suma(v, x => x.costoVenta))], iva && ['IVA de la venta', pesos(iva)], fee && ['Comisión de la máquina', pesos(fee)], ga && ['Gastos del negocio', pesos(ga)], ['Ganancia', pesos(suma(v, x => x.win) - ga)]] : []),
     ]);
-    titulo('Detalle');
     const con = (a, b) => costos ? [...a, ...b] : a;
     tabla({ head: [con(['Fecha', 'Prenda', 'Color', 'Talla', 'Pago', 'Precio'], ['Costo', 'Ganancia'])], columnStyles: der(5, 6, 7), didParseCell: alinear(5, 6, 7),
       body: v.map(x => con([fecha(x.at), limpio(x.p.name), limpio(x.p.color), talla(x.size), x.pay, pesos(x.price)], [pesos(x.costoVenta), pesos(x.win)])),
       foot: [con(['Total', '', '', '', '', pesos(suma(v, x => x.price))], [pesos(suma(v, x => x.costoVenta)), pesos(suma(v, x => x.win))])] });
   }
 
-  if (que === 'Gastos') {
+  if (que.includes('Gastos')) titulo('Gastos');
+  if (que.includes('Gastos') && !gastos.length) nota('No hay gastos en este periodo.');
+  else if (que.includes('Gastos')) {
     resumen([['Total gastado', pesos(ga)], ...porGrupo(gastos, 'tipo', 'monto')]);
-    titulo('Detalle');
     tabla({ head: [['Fecha', 'Tipo', 'Detalle', 'Monto']], columnStyles: der(3), didParseCell: alinear(3), body: [...gastos].reverse().map(g => [fecha(g.at), g.tipo, limpio(g.detalle), pesos(g.monto)]), foot: [['Total', '', '', pesos(ga)]] });
   }
 
-  if (que === 'Stock') {
+  if (que.includes('Stock')) titulo('Stock');
+  if (que.includes('Stock') && !stock.length) nota('No hay prendas en stock.');
+  else if (que.includes('Stock')) {
     resumen([['Prendas en stock', String(suma(stock, p => p.n))], costos && ['Lo que costó ese stock', pesos(suma(stock, p => p.costo))], ['Si se vende todo a su precio', pesos(suma(stock, p => p.n * p.price))]]);
-    titulo('Detalle');
     tabla({ head: [['Prenda', 'Color', 'Tipo', 'Tallas', 'Quedan', 'Precio']], columnStyles: der(4, 5), didParseCell: alinear(4, 5),
       body: stock.map(p => [limpio(p.name), limpio(p.color), p.cat, p.detalle, p.n, pesos(p.price)]), foot: [['Total', '', '', '', suma(stock, p => p.n), '']] });
     if (res.length) {
@@ -86,7 +89,7 @@ export async function pdf({ que, costos, periodo, cuantas, items, lots, res, ven
 // ---------- Excel ----------
 // Recibe las tablas completas. Cada hoja lleva una fila por dato, para filtrar y sumar.
 export async function excel(r, tallas, { que, desde, hasta, costos }) {
-  const { default: escribir } = await import('./vendor/excel.js?v=20261222220129');
+  const { default: escribir } = await import('./vendor/excel.js?v=20261222220802');
   const P = Object.fromEntries(r.prendas.map(p => [p.id, p])), L = Object.fromEntries(r.lotes.map(l => [l.id, l])), quien = Object.fromEntries(r.miembros.map(m => [m.user_id, m.nombre]));
   // Excel no guarda zona horaria: se escribe la hora de Chile tal como se ve en el celular.
   const dia = t => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4); };
@@ -130,5 +133,5 @@ export async function excel(r, tallas, { que, desde, hasta, costos }) {
       hoja('Correcciones', [...r.correcciones].sort(antes('hecha_en')), [F('Fecha', c => c.hecha_en), ...prenda(c => L[c.lote_id].prenda_id), T('Talla', c => talla(L[c.lote_id].talla), 8), N('Quedaban', c => c.quedan_antes), N('Quedaron', c => c.quedan_despues), K('Costo antes', c => c.costo_antes), K('Costo después', c => c.costo_despues), T('Corrigió', c => quien[c.hecha_por])]),
     ],
   };
-  return escribir(hojas[que]()).toBlob();
+  return escribir(que.flatMap(q => hojas[q]())).toBlob();
 }
