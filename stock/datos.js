@@ -1,5 +1,5 @@
 // Todo lo que habla con Supabase. El resto de la app solo usa lo que se exporta aquí.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222202312';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261222203454';
 
 export const configurada = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const sb = configurada ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { detectSessionInUrl: false } }) : null;
@@ -9,7 +9,7 @@ const SIN_RED = 'Sin conexión. No se confirmó el cambio: revisa internet y vue
 function revisar({ data, error }) {
   if (!error) return data;
   // P0001 y 42501 traen mensajes escritos por nosotros en la base de datos.
-  if (error.code === 'P0001' || error.code === '42501') throw new Error(error.message);
+  if (error.code === 'P0001' || error.code === '42501') throw new Error(error.message.replace(' en talla Única', ''));
   if (/fetch|network|load failed|abort/i.test(error.message || '')) throw new Error(SIN_RED);
   console.error(error);
   throw new Error('No se pudo guardar. Revisa los datos e intenta de nuevo.');

@@ -1,6 +1,6 @@
-import * as db from './datos.js?v=20261222202312';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222202312';
-import { parts, suggest, real } from './precios.js?v=20261222202312';
+import * as db from './datos.js?v=20261222203454';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261222203454';
+import { parts, suggest, real } from './precios.js?v=20261222203454';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -10,7 +10,9 @@ const dec = s => parseFloat(String(s).replace(',', '.')) || 0;
 const uuid = () => crypto.randomUUID();
 const DAY = 864e5, PAY = ['Efectivo', 'Transferencia', 'Débito', 'Crédito'];
 const ROPA = ['XS', 'S', 'M', 'L', 'XL', '1XL', '2XL', '3XL'];
-const TALLAS = { Vestidos: ROPA, 'Trajes de baño': ROPA, Enteritos: ROPA, Tapados: ROPA, Accesorios: ['Única', ...ROPA] };
+const TALLAS = { Vestidos: ROPA, 'Trajes de baño': ROPA, Enteritos: ROPA, Tapados: ROPA, Accesorios: ['Única'] };
+// Un accesorio no lleva talla: por dentro se guarda como "Única", pero no se muestra. El calzado va en Accesorios, con número.
+const UNICA = 'Única', NUMEROS = Array.from({ length: 13 }, (_, i) => String(32 + i)); // del 32 al 44
 const CATS = Object.keys(TALLAS), MAX_FOTOS = 4;
 const GASTOS = ['Bolsas y empaque', 'Envíos', 'Publicidad', 'Bencina', 'Otros'];
 const PLAZO = 12; // horas para cambiar una prenda; pasado eso solo se avisa
@@ -20,7 +22,7 @@ const TERMINA = {
   no: { txt: 'Sin redondear', nota: '' },
 };
 const PERIODOS = { 'Últimos 7 días': 7, 'Últimos 30 días': 30, 'Último año': 365, 'Todas las ventas': 36500 };
-const VERSION = '20261222202312'; // la pone publicar.sh
+const VERSION = '20261222203454'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -75,7 +77,11 @@ const total = a => a.reduce((n, x) => n + num(x.price), 0);
 const prendas = n => `${n} ${n === 1 ? 'prenda' : 'prendas'}`;
 // Lo libre, sin contar lo que ya va en el carrito abierto.
 const libre = (id, z) => free(id, z) - iguales(carro(), id, z);
-const sizesOf = p => [...new Set([...TALLAS[p.cat], ...S.lots.filter(l => l.pid === p.id).map(l => l.size)])];
+const calzado = p => p.cat === 'Accesorios' && S.lots.some(l => l.pid === p.id && NUMEROS.includes(l.size));
+const sizesOf = p => [...new Set([...(calzado(p) ? NUMEROS : TALLAS[p.cat]), ...S.lots.filter(l => l.pid === p.id).map(l => l.size)])];
+const sinTalla = p => sizesOf(p).every(z => z === UNICA);
+const conTalla = (p, z) => esc(p.name) + (z === UNICA ? '' : ', ' + esc(z));
+const quedan = n => n > 1 ? `Quedan ${n}` : n === 1 ? 'Queda 1' : 'Agotado';
 const feeOf = pay => pay === 'Débito' || pay === 'Crédito' ? S.cfg.fee : 0;
 const base = () => S.cfg.mode === 'recargo' ? 'sobre el costo' : 'sobre la venta';
 const plano = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -109,7 +115,7 @@ const when = t => {
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
 // Ícono de cada tipo de prenda: web/tipo-*.webp
-const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222202312">`;
+const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261222203454">`;
 const lista = (a, k, cur) => `<select id="${k}" data-k="${k}">${a.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
@@ -120,19 +126,19 @@ const colores = cur => paleta('set', c => c === cur);
 // Al ingresar se pueden marcar varios. f.cols guarda lo escrito de cada color, aunque se desmarque.
 const marcados = () => Object.keys(f.cols).filter(c => f.cols[c].on);
 const variosColores = () => paleta('color', c => !!f.cols[c]?.on);
-const cantidades = (cat, c) => `<div class="q">${TALLAS[cat].map(z => `<div>${z}<span><button data-a="q" data-c="${esc(c)}" data-v="${z}" data-d="-1" aria-label="Quitar una ${z}">−</button>${f.cols[c].qty[z] || 0}<button data-a="q" data-c="${esc(c)}" data-v="${z}" data-d="1" aria-label="Agregar una ${z}">+</button></span></div>`).join('')}</div>`;
+const cantidades = (tallas, c) => `<label>${tallas[0] === UNICA ? '¿Cuántas llegaron?' : '¿Cuántas llegaron de cada talla?'}</label><div class="q ${tallas[0] === UNICA ? 'sola' : ''}">${tallas.map(z => `<div>${z === UNICA ? '' : z}<span><button data-a="q" data-c="${esc(c)}" data-v="${z}" data-d="-1" aria-label="Quitar una${z === UNICA ? '' : ' ' + z}">−</button>${f.cols[c].qty[z] || 0}<button data-a="q" data-c="${esc(c)}" data-v="${z}" data-d="1" aria-label="Agregar una${z === UNICA ? '' : ' ' + z}">+</button></span></div>`).join('')}</div>`;
 const fig = p => p.fotos[0]
   ? `<img class="th" alt="" loading="lazy" src="${esc(db.urlFoto(p.fotos[0]))}">`
   : `<span class="th" style="flex:none;background:${tinte(p.color)}"><svg viewBox="0 0 80 104" aria-hidden="true">${shape(p.cat, COL[p.color] || '#999')}</svg></span>`;
-const prow = (p, a) => `<button class="row" data-a="${a}" data-v="${p.id}">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${sizesOf(p).filter(z => free(p.id, z) > 0).map(z => esc(z) + ' (' + free(p.id, z) + ')').join(', ') || 'Agotado'}</span></span><strong>${$$(p.price)}</strong></button>`;
+const prow = (p, a) => `<button class="row" data-a="${a}" data-v="${p.id}">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${sinTalla(p) ? quedan(free(p.id)) : sizesOf(p).filter(z => free(p.id, z) > 0).map(z => esc(z) + ' (' + free(p.id, z) + ')').join(', ') || 'Agotado'}</span></span><strong>${$$(p.price)}</strong></button>`;
 const srow = x => {
   const p = item(x.pid);
-  return `<button class="row" data-a="venta" data-v="${x.id}">${fig(p)}<span><b>${esc(p.name)}, ${esc(x.size)}</b><span class="mut">${Date.now() - x.at < DAY ? hace(x.at) : when(x.at)} · ${esc(x.pay)}</span>${ver ? `<span class="mut">${parts(x).win < 0 ? 'perdiste' : 'ganaste'} ${$$(Math.abs(parts(x).win))}</span>` : ''}</span><strong>${$$(x.price)}</strong></button>`;
+  return `<button class="row" data-a="venta" data-v="${x.id}">${fig(p)}<span><b>${conTalla(p, x.size)}</b><span class="mut">${Date.now() - x.at < DAY ? hace(x.at) : when(x.at)} · ${esc(x.pay)}</span>${ver ? `<span class="mut">${parts(x).win < 0 ? 'perdiste' : 'ganaste'} ${$$(Math.abs(parts(x).win))}</span>` : ''}</span><strong>${$$(x.price)}</strong></button>`;
 };
-const arow = ({ p, z, n }) => `<button class="row" data-a="open" data-v="${p.id}">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${n} ${n === 1 ? 'vendida' : 'vendidas'} en 60 días</span><span class="aviso">${z.map(z => `${esc(z)}: ${free(p.id, z) > 0 ? 'queda 1' : have(p.id, z) ? 'reservada' : 'agotada'}`).join(' · ')}</span></span></button>`;
+const arow = ({ p, z, n }) => `<button class="row" data-a="open" data-v="${p.id}">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${n} ${n === 1 ? 'vendida' : 'vendidas'} en 60 días</span><span class="aviso">${z.map(z => `${z === UNICA ? '' : esc(z) + ': '}${free(p.id, z) > 0 ? 'queda 1' : have(p.id, z) ? 'reservada' : 'agotada'}`).join(' · ')}</span></span></button>`;
 const rrow = r => {
   const p = item(r.pid), tarde = r.vence && r.vence < hoy();
-  return `<div class="row reserva">${fig(p)}<span><b>${esc(p.name)}, ${esc(r.size)}</b><span class="mut">${esc(r.who)} · ${when(r.at)}</span>${r.fono ? `<span class="mut"><a href="tel:${esc(r.fono.replace(/[^\d+]/g, ''))}">${esc(r.fono)}</a></span>` : ''}${r.abono ? `<span class="mut">Abonó ${$$(r.abono)}, debe ${$$(Math.max(0, p.price - r.abono))}</span>` : ''}${r.vence ? `<span class="${tarde ? 'aviso' : 'mut'}">${tarde ? 'Se venció el' : 'Guardar hasta el'} ${new Date(r.vence + 'T00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}</span>` : ''}</span><button data-a="resell" data-v="${r.id}">Vender</button><button data-a="unres" data-v="${r.id}">Soltar</button></div>`;
+  return `<div class="row reserva">${fig(p)}<span><b>${conTalla(p, r.size)}</b><span class="mut">${esc(r.who)} · ${when(r.at)}</span>${r.fono ? `<span class="mut"><a href="tel:${esc(r.fono.replace(/[^\d+]/g, ''))}">${esc(r.fono)}</a></span>` : ''}${r.abono ? `<span class="mut">Abonó ${$$(r.abono)}, debe ${$$(Math.max(0, p.price - r.abono))}</span>` : ''}${r.vence ? `<span class="${tarde ? 'aviso' : 'mut'}">${tarde ? 'Se venció el' : 'Guardar hasta el'} ${new Date(r.vence + 'T00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}</span>` : ''}</span><button data-a="resell" data-v="${r.id}">Vender</button><button data-a="unres" data-v="${r.id}">Soltar</button></div>`;
 };
 const verDesc = () => { const d = num(f.desc); return !d ? '' : f.dtipo === 'En %' ? d + '%' : $$(d); };
 const quienes = () => C.lista.length > 1 || carro().items.length ? `<div class="chips quien">${C.lista.map(c => `<button data-a="abrir" data-v="${c.id}" aria-pressed="${c.id === C.activo}">${esc(deQuien(c))} (${c.items.length})</button>`).join('')}<button data-a="otraClienta">+ Otra clienta</button></div>` : '';
@@ -161,7 +167,7 @@ function desglose(x) {
 
 // Destellos sobre las estrellas que ya trae el logo: posición y tamaño en % del círculo.
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222202312" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261222203454" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
 const V = {
@@ -174,7 +180,7 @@ const V = {
     ${pa.length ? `<h2>Por agotarse</h2>${pa.slice(0, 3).map(arow).join('')}${pa.length > 3 ? go_('agotarse', `Ver las ${pa.length}`, 'alt') : ''}` : ''}
     <h2>Últimas ventas</h2>${S.sales.slice(0, 4).map(srow).join('') || '<p class="mut">Todavía no hay ventas.</p>'}`;
   },
-  agotarse() { return top_('Por agotarse') + `<p class="mut">Tallas que vendiste en los últimos 60 días y de las que queda una o ninguna.</p>${porAgotarse().map(arow).join('') || '<p class="mut">Nada por ahora.</p>'}`; },
+  agotarse() { return top_('Por agotarse') + `<p class="mut">Lo que vendiste en los últimos 60 días y ya casi no queda: una o ninguna.</p>${porAgotarse().map(arow).join('') || '<p class="mut">Nada por ahora.</p>'}`; },
   gastos() {
     f.tipo ??= GASTOS[0]; f.fecha ??= hoy(); f.op ??= uuid();
     return top_('Gastos', 'ganancias') + `<label style="margin-top:0">¿En qué gastaste?</label>${chips(GASTOS, 'tipo', f.tipo)}
@@ -187,8 +193,9 @@ const V = {
   vender() {
     const p = f.pid && item(f.pid), mio = carro();
     if (!p) return top_('Vender') + quienes() + `<input id="q" type="search" placeholder="Escribe: vestido rojo" aria-label="Buscar prenda" value="${esc(f.q)}"><div id="list"></div>`;
+    if (sinTalla(p) && !f.rid) f.size = libre(p.id) > 0 ? UNICA : null; // no hay nada que elegir
     return top_('Vender', 'vender') + `<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)} · ${$$(f.base)}</span></span><button data-a="clear">Cambiar</button></div>
-    <label>Talla</label>${chips(sizesOf(p), 'size', f.size, z => f.rid ? z !== f.size : libre(p.id, z) < 1)}
+    ${sinTalla(p) ? '' : `<label>Talla</label>${chips(sizesOf(p), 'size', f.size, z => f.rid ? z !== f.size : libre(p.id, z) < 1)}`}
     <label for="desc">Descuento (opcional)</label>${chips(['En pesos', 'En %'], 'dtipo', f.dtipo)}<input id="desc" inputmode="numeric" placeholder="${f.dtipo === 'En %' ? '10%' : '$0'}" style="margin-top:8px" value="${verDesc()}"><div id="calc"></div>${err_}
     ${go_('alcarro', ic('cart') + (C.lista.length > 1 ? `Agregar al carrito de ${esc(deQuien(mio))}` : 'Agregar al carrito'), 'alt')}
     <h2>O vender solo esta</h2><label style="margin-top:0">¿Cómo paga?</label>${chips(PAY, 'pay', f.pay)}${go_('sell', 'Vender ahora')}`;
@@ -196,38 +203,38 @@ const V = {
   carrito() {
     const c = carro();
     return top_('Carrito', 'vender') + quienes() + `<label for="clienta">Nombre de la clienta (opcional)</label><input id="clienta" maxlength="40" placeholder="${esc('Clienta ' + c.n)}" value="${esc(c.nombre)}">
-    ${c.items.map((x, i) => { const p = item(x.pid), mal = !x.rid && choque(x.pid, x.size); return `<div class="row">${fig(p)}<span><b>${esc(p.name)}, ${esc(x.size)}</b><span class="mut">${esc(p.color)} · ${$$(num(x.price))}${x.base > x.price ? ` (descuento ${$$(x.base - x.price)})` : ''}</span>${mal ? `<span class="aviso">${esc(mal)}</span>` : ''}</span><button data-a="sacar" data-i="${i}">Quitar</button></div>`; }).join('') || '<p class="mut" style="padding:20px 0">Este carrito está vacío.</p>'}
+    ${c.items.map((x, i) => { const p = item(x.pid), mal = !x.rid && choque(x.pid, x.size); return `<div class="row">${fig(p)}<span><b>${conTalla(p, x.size)}</b><span class="mut">${esc(p.color)} · ${$$(num(x.price))}${x.base > x.price ? ` (descuento ${$$(x.base - x.price)})` : ''}</span>${mal ? `<span class="aviso">${esc(mal)}</span>` : ''}</span><button data-a="sacar" data-i="${i}">Quitar</button></div>`; }).join('') || '<p class="mut" style="padding:20px 0">Este carrito está vacío.</p>'}
     ${go_('masprendas', c.items.length ? 'Agregar otra prenda' : 'Buscar prendas', 'alt')}
     ${c.items.length ? `<label>¿Cómo paga?</label>${chips(PAY, 'cpay', c.pay)}<div id="calc"></div>${err_}${go_('venderCarro', c.items.length === 1 ? 'Vender' : `Vender las ${c.items.length} prendas`)}` : ''}
     ${c.items.length || C.lista.length > 1 ? go_('botarCarro', 'Borrar este carrito', 'alt del') : ''}`;
   },
   venta() {
     const x = S.sales.find(x => x.id === f.vid), p = item(x.pid), h = (Date.now() - x.at) / 36e5, otras = S.sales.filter(y => y.grupo === x.grupo && y.id !== x.id);
-    return top_('Venta', 'ganancias') + `<div class="row">${fig(p)}<span><b>${esc(p.name)}, ${esc(x.size)}</b><span class="mut">${esc(p.color)} · ${esc(x.pay)}</span></span><strong>${$$(x.price)}</strong></div>
+    return top_('Venta', 'ganancias') + `<div class="row">${fig(p)}<span><b>${conTalla(p, x.size)}</b><span class="mut">${esc(p.color)} · ${esc(x.pay)}</span></span><strong>${$$(x.price)}</strong></div>
     <div class="box"><p><b>Se vendió ${hace(x.at)}</b></p><p class="mut">${new Date(x.at).toLocaleString('es-CL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}${x.cambio ? ' · ya tuvo un cambio' : ''}</p>
     <p style="margin-top:8px;font-weight:600;color:var(${h < PLAZO ? '--ok' : '--bad'})">${h < PLAZO ? `Le quedan ${duracion((PLAZO - h) * 60)} para cambiarla.` : `Ya pasaron las ${PLAZO} horas para cambios. Puedes hacer el cambio igual, si lo decides.`}</p></div>
-    ${go_('cambio', 'Cambiar por otra talla o prenda')}
+    ${go_('cambio', sinTalla(p) ? 'Cambiar por otra prenda' : 'Cambiar por otra talla o prenda')}
     ${f.dev ? `<div class="box" id="dev"><p><b>¿Devolver esta prenda?</b></p><p class="mut">Vuelve al stock y la venta se descuenta. Tienes que devolverle ${$$(x.price)} a la clienta.</p>${go_('nodev', 'No', 'alt')}${go_('ret', 'Sí, devolver')}</div>` : go_('dev', 'Devolver', 'alt')}${err_}
     ${otras.length ? `<h2>En la misma venta</h2>${otras.map(srow).join('')}` : ''}`;
   },
   cambiar() {
     const x = S.sales.find(x => x.id === f.vid), v = item(x.pid), p = item(f.pid);
-    const trae = `<h2 style="margin-top:0">Devuelve</h2><div class="row">${fig(v)}<span><b>${esc(v.name)}, ${esc(x.size)}</b><span class="mut">${esc(v.color)} · pagó ${$$(x.price)}</span></span></div>`;
+    const trae = `<h2 style="margin-top:0">Devuelve</h2><div class="row">${fig(v)}<span><b>${conTalla(v, x.size)}</b><span class="mut">${esc(v.color)} · pagó ${$$(x.price)}</span></span></div>`;
     if (f.buscar) return top_('Cambio', 'ganancias') + trae + `<h2>¿Qué se lleva?</h2><input id="q" type="search" placeholder="Escribe: vestido rojo" aria-label="Buscar prenda" value="${esc(f.q)}"><div id="list"></div>`;
     return top_('Cambio', 'ganancias') + trae + `<h2>Se lleva</h2><div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${esc(p.color)}</span></span><button data-a="otraprenda">Otra prenda</button></div>
-    <label>Talla</label>${chips(sizesOf(p), 'size', f.size, z => free(p.id, z) < 1 || (p.id === x.pid && z === x.size))}
+    ${sinTalla(p) ? '' : `<label>Talla</label>${chips(sizesOf(p), 'size', f.size, z => free(p.id, z) < 1 || (p.id === x.pid && z === x.size))}`}
     <label for="price">Precio</label><input id="price" inputmode="numeric" value="${$$(num(f.price))}"><div id="calc"></div>${go_('cambiarok', 'Guardar cambio')}${err_}`;
   },
   ingresar() {
     const old = f.pid && item(f.pid);
     if (!old && !f.cat) return top_('Ingresar mercadería') + `<p class="elige">¿Qué vas a ingresar?</p><div class="tipos">${CATS.map(c => `<button data-a="tipo" data-v="${c}" aria-pressed="${c === f.antes}">${icono(c)}${c}</button>`).join('')}</div>`;
     f.doc ??= 'boleta'; f.cols ??= old ? { [old.color]: { on: true, qty: {}, fotos: [], op: uuid() } } : {};
-    const cat = old ? old.cat : f.cat, cols = marcados();
+    const cat = old ? old.cat : f.cat, cols = marcados(), zapato = old ? calzado(old) : cat === 'Accesorios' && f.calzado, tallas = zapato ? NUMEROS : TALLAS[cat];
     return top_('Ingresar mercadería') + `<div class="puesto">${icono(cat)}<span><span class="mut">Estás ingresando</span><b>${cat}</b></span>${old ? '' : '<button data-a="tipos">Cambiar</button>'}</div>` + (old
       ? `<div class="row">${fig(old)}<span><b>${esc(old.name)}</b><span class="mut">Se suma al stock que ya existe</span></span><button data-a="clear">Es otra</button></div>`
-      : `<label for="name">Nombre</label><input id="name" maxlength="120" placeholder="Vestido largo satín" value="${esc(f.name)}"><label>¿En qué colores llegó?</label>${variosColores()}<p class="mut" style="margin-top:8px">Marca todos los que llegaron. Si la prenda mezcla varios colores, usa Estampado.</p>`) +
-    (old ? `<label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, old.color)}`
-      : cols.map(c => `<div class="col"><h2><i style="background:${esc(fondo(c))}"></i>${esc(c)}</h2><label>¿Cuántas llegaron de cada talla?</label>${cantidades(cat, c)}${campoFotos(f.cols[c], c)}</div>`).join('')) +
+      : `<label for="name">Nombre</label><input id="name" maxlength="120" placeholder="${cat !== 'Accesorios' ? 'Vestido largo satín' : zapato ? 'Sandalia dorada' : 'Collar de perlas'}" value="${esc(f.name)}">${cat === 'Accesorios' ? `<label>¿Es calzado?</label>${chips(['No', 'Sí'], 'calzado', zapato ? 'Sí' : 'No')}` : ''}<label>¿En qué colores llegó?</label>${variosColores()}<p class="mut" style="margin-top:8px">Marca todos los que llegaron. Si la prenda mezcla varios colores, usa Estampado.</p>`) +
+    (old ? cantidades(tallas, old.color)
+      : cols.map(c => `<div class="col"><h2><i style="background:${esc(fondo(c))}"></i>${esc(c)}</h2>${cantidades(tallas, c)}${campoFotos(f.cols[c], c)}</div>`).join('')) +
     `    <label for="cost">¿Cuánto te costó cada una?</label><input id="cost" inputmode="numeric" placeholder="$10.000" value="${f.cost ? $$(num(f.cost)) : ''}">
     <label>¿Qué documento te dieron?</label>${chips(['boleta', 'factura', 'ninguno'], 'doc', f.doc, () => 0, x => x[0].toUpperCase() + x.slice(1))}
     <div class="two"><div><label for="pc">% de ganancia</label><input id="pc" inputmode="decimal"></div><div><label for="newp">Precio de venta</label><input id="newp" inputmode="numeric" value="${f.newp ? $$(num(f.newp)) : ''}"></div></div><p class="mut" style="margin-top:6px">Cambia cualquiera de los dos y el otro se calcula solo.${TERMINA[S.cfg.round].nota}</p><div id="calc"></div>${go_('add', 'Guardar en stock')}${err_}`;
@@ -236,13 +243,14 @@ const V = {
     return top_('Buscar prenda') + `<input id="q" type="search" placeholder="Nombre, color o tipo" aria-label="Buscar prenda" value="${esc(f.q)}"><div class="filtro" role="group" aria-label="Tipo de prenda">${CATS.map(c => `<button data-a="filtro" data-v="${c}" aria-pressed="${c === f.fc}">${icono(c)}${c}</button>`).join('')}</div><div id="list"></div>`;
   },
   prenda() {
-    const p = item(f.pid), v = S.lots.filter(l => l.pid === p.id);
+    const p = item(f.pid), v = S.lots.filter(l => l.pid === p.id), sin = sinTalla(p);
+    if (sin) f.size = free(p.id) > 0 ? UNICA : null;
     return top_(p.name, 'stock') + `<div class="row">${fig(p)}<span><b>${esc(p.color)}</b><span class="mut">${esc(p.cat)}</span></span><strong>${$$(p.price)}</strong></div>
     ${p.fotos.length ? `<div class="galeria">${p.fotos.map((x, i) => `<img alt="Foto ${i + 1} de ${p.fotos.length}" src="${esc(db.urlFoto(x))}">`).join('')}</div>` : ''}
-    <label>Elige una talla</label>${chips(sizesOf(p), 'size', f.size, z => free(p.id, z) < 1, z => z + ' · ' + free(p.id, z))}
+    ${sin ? `<p class="cuantas">${quedan(free(p.id))}</p>` : `<label>Elige una talla</label>${chips(sizesOf(p), 'size', f.size, z => free(p.id, z) < 1, z => z + ' · ' + free(p.id, z))}`}
     ${go_('psell', 'Vender')}<label for="who">Reservar a nombre de</label><input id="who" maxlength="80" placeholder="Nombre de la clienta" value="${esc(f.who)}">${f.mas ? `<label for="abono">¿Dejó un abono? (opcional)</label><input id="abono" inputmode="numeric" placeholder="$0" value="${f.abono ? $$(f.abono) : ''}"><label for="fono">Teléfono (opcional)</label><input id="fono" type="tel" maxlength="20" placeholder="9 1234 5678" value="${esc(f.fono)}"><label for="vence">Guardar hasta el (opcional)</label><input id="vence" type="date" min="${hoy()}" value="${esc(f.vence)}">` : `<button class="mas" data-a="mas">+ Abono, teléfono o plazo</button>`}${go_('res', 'Reservar', 'alt')}${err_}
     ${go_('more', 'Llegaron más de esta', 'alt')}${go_('edit', 'Editar precio, nombre o fotos', 'alt')}
-    <h2>Compras ${ojo()}</h2>${v.map(l => `<div class="row"><span><b>${l.left ? `${l.left} en talla ${esc(l.size)}` : `Talla ${esc(l.size)}, agotada`}</b><span class="mut">${when(l.at)} · ${l.doc === 'ninguno' ? 'sin documento' : 'con ' + l.doc}${ver ? ` · costó ${$$(l.cost)}` : ''}</span></span><button data-a="fix" data-v="${l.id}">Corregir</button></div>`).join('')}
+    <h2>Compras ${ojo()}</h2>${v.map(l => `<div class="row"><span><b>${l.size === UNICA ? quedan(l.left) : l.left ? `${l.left} en talla ${esc(l.size)}` : `Talla ${esc(l.size)}, agotada`}</b><span class="mut">${when(l.at)} · ${l.doc === 'ninguno' ? 'sin documento' : 'con ' + l.doc}${ver ? ` · costó ${$$(l.cost)}` : ''}</span></span><button data-a="fix" data-v="${l.id}">Corregir</button></div>`).join('')}
     ${f.del ? `<div class="box"><p><b>¿Eliminar ${esc(p.name)}, ${esc(p.color.toLowerCase())}?</b></p><p class="mut">Se borra con todo su stock y sus fotos. No se puede deshacer.</p>${go_('nodel', 'No, dejarla', 'alt')}${go_('delok', 'Sí, eliminar', 'del')}</div>` : go_('del', 'Eliminar prenda', 'alt del')}`;
   },
   editar() {
@@ -253,7 +261,7 @@ const V = {
   corregir() {
     const l = S.lots.find(l => l.id === f.lot), p = item(l.pid);
     f.left ??= l.left; f.cost ??= l.cost;
-    return top_('Corregir compra', 'stock') + `<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">Talla ${esc(l.size)} · llegó ${when(l.at)}</span></span></div>
+    return top_('Corregir compra', 'stock') + `<div class="row">${fig(p)}<span><b>${esc(p.name)}</b><span class="mut">${l.size === UNICA ? 'Llegó' : `Talla ${esc(l.size)} · llegó`} ${when(l.at)}</span></span></div>
     <label for="left">¿Cuántas quedan de verdad?</label><input id="left" inputmode="numeric" value="${esc(f.left)}">
     <label for="cost">¿Cuánto costó cada una?</label><input id="cost" inputmode="numeric" value="${$$(num(f.cost))}">
     <p class="mut" style="margin-top:12px">Úsalo si el conteo no cuadra, una prenda se dañó o el costo quedó mal escrito. No cuenta como venta, y las ventas ya hechas no cambian.</p>${go_('savelot', 'Guardar corrección')}${err_}`;
@@ -322,7 +330,8 @@ function calc() {
 function list() {
   const l = $('#list');
   if (!l) return;
-  const a = find(f.q, view === 'stock' ? f.fc : 0).filter(p => view === 'stock' || libre(p.id) > 0);
+  const a = find(f.q, view === 'stock' ? f.fc : 0).filter(p => view === 'stock' || libre(p.id) > 0)
+    .filter(p => view !== 'cambiar' || !sinTalla(p) || p.id !== S.sales.find(x => x.id === f.vid).pid); // cambiar un accesorio por el mismo no tiene sentido
   l.innerHTML = a.map(p => prow(p, { stock: 'open', cambiar: 'llevar' }[view] || 'pick')).join('') || `<p class="mut" style="padding:20px 0">${S.items.length ? f.fc && !plano(f.q) ? 'No hay prendas de este tipo. Toca el ícono de nuevo para verlas todas.' : 'No encontré esa prenda. Prueba con otra palabra.' : 'Todavía no hay prendas. Parte por "Ingresar mercadería".'}</p>`;
 }
 function pintarRueda() {
@@ -403,7 +412,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261222202312');
+const informes = () => import('./informes.js?v=20261222203454');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar) {
   if (ocupado) return;
@@ -423,7 +432,7 @@ async function subirFotos(o) {
   return o.fotos.map(x => x.ruta);
 }
 const reservar = r => db.rpc('reservar', { p_id: r.id, p_prenda: r.pid, p_talla: r.size, p_clienta: r.who, p_telefono: r.fono || '', p_abono: num(r.abono), p_vence: r.vence || null });
-const faltaVenta = (talla = 'Elige la talla.') => !f.size ? talla : num(f.price) ? '' : view === 'vender' ? 'El descuento no puede ser todo el precio.' : 'Escribe el precio final.';
+const faltaVenta = (talla = 'Elige la talla.') => !f.size ? (sinTalla(item(f.pid)) ? 'Ya no queda ninguna.' : talla) : num(f.price) ? '' : view === 'vender' ? 'El descuento no puede ser todo el precio.' : 'Escribe el precio final.';
 // v: lo que se vende. grupo: el mismo si se reintenta, para no vender dos veces.
 function cobrar(v, pay, grupo, despues = () => {}) {
   const rs = v.filter(x => x.rid).map(x => ({ ...S.res.find(r => r.id === x.rid) }));
@@ -451,13 +460,14 @@ const A = {
     else if (k === 'formal') f.cfg.formal = v !== 'Todavía no';
     else if (k === 'dtipo') { f.dtipo = v; f.desc = ''; }
     else if (k === 'cpay') carro().pay = v;
+    else if (k === 'calzado') { f.calzado = v === 'Sí'; for (const c in f.cols) f.cols[c].qty = {}; }
     else f[k] = v;
     redraw(`[data-k="${k}"][data-v="${CSS.escape(v)}"],select[data-k="${k}"]`);
   },
   // Al cambiar de tipo se conserva lo escrito, menos las cantidades y el %, que dependen del tipo.
   tipos() { f.antes = f.cat; f.cat = null; draw(); scrollTo(0, 0); },
   tipo(d) {
-    if (f.antes && f.antes !== d.v) { for (const c in f.cols) f.cols[c].qty = {}; f.pct = null; }
+    if (f.antes && f.antes !== d.v) { for (const c in f.cols) f.cols[c].qty = {}; f.pct = null; f.calzado = false; }
     f.cat = d.v; draw(); scrollTo(0, 0);
   },
   filtro(d) { f.fc = f.fc === d.v ? '' : d.v; redraw(`[data-a=filtro][data-v="${d.v}"]`); }, // tocar el mismo ícono muestra todo
@@ -509,7 +519,7 @@ const A = {
   venta: d => go('venta', { vid: d.v }),
   dev() { f.dev = true; redraw(); $('#dev').scrollIntoView({ block: 'nearest' }); }, nodev() { f.dev = false; redraw(); },
   ret() { const id = f.vid; guardar(() => db.rpc('devolver', { p_venta: id }), { msg: 'Devolución: volvió al stock', luego: 'ganancias' }); },
-  cambio() { const x = S.sales.find(x => x.id === f.vid); go('cambiar', { vid: x.id, pid: x.pid, price: x.price, op: uuid() }); },
+  cambio() { const x = S.sales.find(x => x.id === f.vid); go('cambiar', { vid: x.id, pid: x.pid, price: x.price, op: uuid(), buscar: sinTalla(item(x.pid)) }); },
   otraprenda() { f.buscar = true; f.q = ''; redraw('#q'); },
   llevar(d) {
     const x = S.sales.find(x => x.id === f.vid), p = item(d.v), z = sizesOf(p).filter(z => free(p.id, z) > 0 && !(p.id === x.pid && z === x.size));
@@ -551,10 +561,10 @@ const A = {
       },
     });
   },
-  psell() { if (!f.size) return err('Primero elige una talla.'); go('vender', elegir(f.pid, { size: f.size })); },
+  psell() { if (!f.size) return err(sinTalla(item(f.pid)) ? 'Ya no queda ninguna.' : 'Primero elige una talla.'); go('vender', elegir(f.pid, { size: f.size })); },
   more: () => go('ingresar', { pid: f.pid }), edit: () => go('editar', { pid: f.pid }), fix: d => go('corregir', { lot: d.v }),
   res() {
-    if (!f.size) return err('Primero elige una talla.');
+    if (!f.size) return err(sinTalla(item(f.pid)) ? 'Ya no queda ninguna.' : 'Primero elige una talla.');
     if (!(f.who || '').trim()) return err('Escribe el nombre de la clienta.');
     if (num(f.abono) > item(f.pid).price) return err('El abono es mayor que el precio de la prenda.');
     if (f.vence && f.vence < hoy()) return err('Esa fecha ya pasó. Elige otra.');
@@ -614,7 +624,7 @@ const A = {
     await recargar();
     return (await informes()).pdf({ cuantas, ventas: since(PERIODOS[f.dper]), gastos: since(PERIODOS[f.dper], S.gastos), periodo: f.dper, tallas: sizesOf, items: S.items, lots: S.lots, res: S.res });
   }),
-  excel: () => descargar('xlsx', async () => (await informes()).excel(await db.respaldo(), TALLAS.Accesorios)),
+  excel: () => descargar('xlsx', async () => (await informes()).excel(await db.respaldo(), [UNICA, ...ROPA, ...NUMEROS])),
   backup: () => descargar('json', async () => new Blob([JSON.stringify(await db.respaldo(), null, 1)], { type: 'application/json' })),
   salir() { f.salir = true; redraw(); $('#salir').scrollIntoView({ block: 'nearest' }); }, nosalir() { f.salir = false; redraw(); },
   logout: () => db.salir(),
