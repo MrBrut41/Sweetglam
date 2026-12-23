@@ -1,6 +1,7 @@
-import * as db from './datos.js?v=20261223010917';
-import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261223010917';
-import { parts, suggest, real } from './precios.js?v=20261223010917';
+import * as db from './datos.js?v=20261223012830';
+import { COL, fondo, hex, ic, shape, tinte } from './dibujos.js?v=20261223012830';
+import { FAMILIAS, aHsv, conocido, enLista, familia, nombrar, parecido, reconocer, sugerir } from './tonos.js?v=20261223012830';
+import { parts, suggest, real } from './precios.js?v=20261223012830';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -25,7 +26,7 @@ const TERMINA = {
 };
 const INFORMES = ['Ventas', 'Gastos', 'Stock']; // se marcan en cualquier combinación
 const RANGOS = ['Hoy', '7 días', 'Este mes', 'Mes pasado', '1 año', 'Todo', 'Elegir fechas']; // periodos de un informe
-const VERSION = '20261223010917'; // la pone publicar.sh
+const VERSION = '20261223012830'; // la pone publicar.sh
 
 let S = null;          // copia en memoria de lo que hay en la base de datos
 let sesion = null;     // sesión iniciada en este celular
@@ -138,10 +139,14 @@ const when = t => {
 const top_ = (t, b = 'inicio') => `<div class="top"><button data-a="go" data-v="${b}" aria-label="Volver">‹</button><h1>${esc(t)}</h1></div>`;
 const chips = (a, k, cur, off = () => 0, lab = x => x) => `<div class="chips">${a.map(x => `<button data-a="set" data-k="${k}" data-v="${esc(x)}" aria-pressed="${x === cur}" ${off(x) ? 'disabled' : ''}>${esc(lab(x))}</button>`).join('')}</div>`;
 // Ícono de cada tipo de prenda: web/tipo-*.webp
-const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261223010917">`;
+const icono = c => `<img class="tipo" alt="" src="tipo-${plano(c).replace(/ /g, '-')}.webp?v=20261223012830">`;
 const boton = (c, a, puesto) => `<button data-a="${a}" data-k="color" data-v="${esc(c)}" aria-pressed="${puesto}"><i style="background:${esc(fondo(c))}"></i>${esc(c)}</button>`;
 const otroColor = () => f.otro
-  ? `<div class="box"><label for="otroNombre" style="margin-top:0">Nombre del color</label><input id="otroNombre" maxlength="30" placeholder="Verde agua" value="${esc(f.otroNombre)}"><label>Toca el tono en la rueda</label><div class="rueda" id="rueda" tabindex="0" role="group" aria-label="Rueda de colores. Muévete con las flechas."><i></i><b></b></div><label for="brillo">Más oscuro o más claro</label><input id="brillo" type="range" min="0" max="100" value="${Math.round(f.hsv.v * 100)}"><div class="row muestra"><span class="th" style="flex:none"></span><span><b>Así se va a ver</b><span class="mut">Para café, burdeo o negro, baja la barra.</span></span></div>${err_}${go_('addcolor', 'Agregar color')}${go_('nocolor', 'Cancelar', 'alt')}</div>`
+  ? `<div class="box"><div class="previa"><span class="th"></span><span><b></b><span class="mut" role="status"></span></span></div>
+    <label for="otroNombre">Escribe el color</label><input id="otroNombre" maxlength="30" autocomplete="off" placeholder="Burdeo, verde agua, palo rosa…" value="${esc(f.otroNombre)}"><div class="chips sw" id="sugeridos"></div>
+    <label>O búscalo en la paleta</label><div class="familias" role="group" aria-label="Familias de colores">${Object.entries(FAMILIAS).map(([k, l]) => `<button type="button" data-a="familia" data-v="${k}" aria-label="${k}"><i style="background:linear-gradient(135deg,${l[0][1]} 50%,${l[1][1]} 50%)"></i></button>`).join('')}</div><p class="mut" id="familia"></p><div class="tonos" id="tonos"></div>
+    <details><summary>Ajustar el tono a mano</summary><div class="rueda" id="rueda" tabindex="0" role="group" aria-label="Rueda de colores. Muévete con las flechas."><i></i><b></b></div><label for="brillo">Más oscuro o más claro</label><input id="brillo" type="range" min="0" max="100"></details>
+    <div id="igual"></div>${err_}${go_('addcolor', 'Agregar color')}${go_('nocolor', 'Cancelar', 'alt')}</div>`
   : '';
 const paleta = (a, puesto) => `<div class="chips sw">${Object.keys(COL).map(c => boton(c, a, puesto(c))).join('')}${f.otro ? '' : '<button data-a="otro">+ Otro color</button>'}</div>${otroColor()}`;
 const colores = cur => paleta('set', c => c === cur);
@@ -210,7 +215,7 @@ function desglose(x) {
 const DESTELLOS = [[50, 21, 26], [79, 21, 34], [22, 16, 24], [87, 49, 20], [71, 81, 28], [28, 82, 18]];
 // Íconos para filtrar por tipo, bajo el buscador de Vender y de Buscar prenda
 const filtros = () => `<div class="filtro" role="group" aria-label="Tipo de prenda">${CATS.map(c => `<button data-a="filtro" data-v="${c}" aria-pressed="${c === f.fc}">${icono(c)}${c}</button>`).join('')}</div>`;
-const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261223010917" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
+const logo = () => `<h1 class="logo ${anima}" data-a="brillar"><img src="logo.webp?v=20261223012830" alt="Tiendita Sweetglam" width="132" height="132"><i></i>${DESTELLOS.map(([x, y, t], i) => `<svg viewBox="-10 -10 20 20" aria-hidden="true" style="left:${x}%;top:${y}%;width:${t}%;animation-delay:${.7 + i * .28}s"><path d="M0-10C.4-1.6 1.6-.4 10 0 1.6.4.4 1.6 0 10-.4 1.6-1.6.4-10 0-1.6-.4-.4-1.6 0-10Z"/></svg>`).join('')}</h1>`;
 
 // ---------- Pantallas ----------
 // Resumen y detalle de lo marcado en Informes. Va aparte para refrescarlo sin cerrar el calendario.
@@ -238,7 +243,7 @@ const V = {
     const w = since(30).reduce((a, x) => a + parts(x).win, 0) - gastado(30), pa = porAgotarse(), n = S.items.reduce((a, p) => a + have(p.id), 0);
     return `<div class="hero"><div class="r"><button data-a="go" data-v="ajustes">Ajustes</button>${logo()}<button data-a="salir">Salir</button></div><div class="cristal"><b>${tapado($$(w))} ${ojo()}</b><p>de ganancia en 30 días · ${n} ${n === 1 ? 'prenda' : 'prendas'} en stock</p></div></div>
     ${f.salir ? `<div class="box" id="salir"><p><b>¿Cerrar la sesión de ${esc(S.yo.nombre)}?</b></p><p class="mut">Para volver a entrar vas a necesitar el correo y la clave.</p>${go_('nosalir', 'No, seguir aquí', 'alt')}${go_('logout', 'Sí, cerrar sesión')}</div>` : ''}
-    <div class="big">${[['vender', 'Vender'], ['ingresar', 'Ingresar mercadería'], ['stock', 'Buscar prenda'], ['ganancias', 'Historial de ventas']].map(([v, t]) => `<button${v === 'vender' ? ' class="p"' : ''} data-a="go" data-v="${v}"><img alt="" width="96" height="96" src="inicio-${v}.webp?v=20261223010917">${t}</button>`).join('')}</div>
+    <div class="big">${[['vender', 'Vender'], ['ingresar', 'Ingresar mercadería'], ['stock', 'Buscar prenda'], ['ganancias', 'Historial de ventas']].map(([v, t]) => `<button${v === 'vender' ? ' class="p"' : ''} data-a="go" data-v="${v}"><img alt="" width="96" height="96" src="inicio-${v}.webp?v=20261223012830">${t}</button>`).join('')}</div>
     ${S.res.length ? `<h2>Reservadas</h2>${S.res.map(rrow).join('')}` : ''}
     ${pa.length ? `<h2>Por agotarse</h2>${pa.slice(0, 3).map(arow).join('')}${pa.length > 3 ? go_('agotarse', `Ver las ${pa.length}`, 'alt') : ''}` : ''}
     <h2>Últimas ventas</h2>${S.sales.slice(0, 4).map(srow).join('') || '<p class="mut">Todavía no hay ventas.</p>'}`;
@@ -403,25 +408,54 @@ function list() {
     .filter(p => view !== 'cambiar' || !sinTalla(p) || p.id !== S.sales.find(x => x.id === f.vid).pid); // cambiar un accesorio por el mismo no tiene sentido
   l.innerHTML = a.map(p => prow(p, { stock: 'open', cambiar: 'llevar' }[view] || 'pick')).join('') || `<p class="mut" style="padding:20px 0">${S.items.length ? f.fc && !plano(f.q) ? `No hay prendas de este tipo${view === 'vender' ? ' para vender' : ''}. Toca el ícono de nuevo para verlas todas.` : 'No encontré esa prenda. Prueba con otra palabra.' : 'Todavía no hay prendas. Parte por "Ingresar mercadería".'}</p>`;
 }
-function pintarRueda() {
+// "Otro color": vista previa, sugerencias, paleta y rueda muestran siempre el mismo tono (f.tono).
+function pintarColor() {
   const r = $('#rueda');
   if (!r) return;
-  const { h, s, v } = f.hsv, a = h * Math.PI / 180, b = r.querySelector('b');
+  const { h, s, v } = f.hsv, a = h * Math.PI / 180, b = r.querySelector('b'), n = f.otroNombre.trim(), previa = $('.previa'), th = previa.querySelector('.th');
+  const c = reconocer(n), ya = n && enLista(n), suyo = c?.seguro && c.nombre && c.tono === f.tono; // Crema se parece a Blanco, pero es otro color: ahí no se avisa
+  const p = !ya && !suyo && f.tono && parecido(f.tono);
   r.querySelector('i').style.opacity = 1 - v;
   b.style.cssText = `left:${50 + 50 * s * Math.cos(a)}%;top:${50 - 50 * s * Math.sin(a)}%;background:${hex(f.hsv)}`;
   b.hidden = !f.tono;
-  const m = $('.muestra'), c = f.tono || '#999999';
-  m.hidden = !f.tono;
-  m.querySelector('.th').style.background = `color-mix(in srgb,${c} 22%,var(--card))`;
-  m.querySelector('.th').innerHTML = `<svg viewBox="0 0 80 104" aria-hidden="true">${shape(f.pid ? item(f.pid).cat : f.cat, c)}</svg>`;
+  $('#brillo').value = Math.round(v * 100);
+  previa.classList.toggle('vacia', !f.tono);
+  previa.style.setProperty('--tono', f.tono || 'transparent');
+  th.innerHTML = `<svg viewBox="0 0 80 104" aria-hidden="true">${shape(f.pid ? item(f.pid).cat : f.cat, f.tono || '#999999')}</svg>`;
+  previa.querySelector('b').textContent = n || (f.tono ? 'Ponle un nombre' : 'Elige un color');
+  previa.querySelector('.mut').textContent = !f.tono ? 'Aquí vas a ver cómo queda.' : f.aprox ? `No conozco ese nombre. Partí de ${f.aprox}: ajusta el tono si hace falta.` : ya && f.tono !== COL[ya] ? `Ya tienes un ${ya} con otro tono. Si este es distinto, ponle otro nombre.` : !f.auto && c?.seguro && c.tono !== f.tono && c.nombre ? `${c.nombre} suele ser otro tono. Si lo quieres, tócalo en las sugerencias.` : 'Así se va a ver.';
+  const tonos = (l, clase) => l.map(x => `<button type="button" data-a="tono" data-v="${esc(x.nombre)}" data-t="${esc(x.tono)}" data-en="${clase ? 'paleta' : 'texto'}" aria-pressed="${x.tono === f.tono}"><i style="background:${esc(x.tono)}"></i>${clase ? `<span>${esc(x.nombre)}</span>` : esc(x.nombre)}</button>`).join('');
+  $('#sugeridos').innerHTML = tonos(sugerir(f.escrito)); // solo cambian al escribir, para que nada se mueva bajo el dedo
+  $('#familia').textContent = f.fam;
+  document.querySelectorAll('.familias button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === f.fam));
+  $('#tonos').innerHTML = tonos(FAMILIAS[f.fam].map(([nombre, t]) => ({ nombre, tono: COL[nombre] || t })), true);
+  $('#igual').innerHTML = p ? `<p class="mut">Es casi igual a <b>${esc(p)}</b>, que ya está en tu lista. Con uno solo es más fácil buscar después.</p><button class="go alt" type="button" data-a="usarcolor" data-v="${esc(p)}">Usar ${esc(p)}</button>` : '';
+  $('[data-a=addcolor]').textContent = ya ? `Usar ${ya}` : 'Agregar color';
 }
-function elegirTono(cambio) { Object.assign(f.hsv, cambio); f.tono = hex(f.hsv); err_limpiar(); pintarRueda(); }
+function ponerTono(t) { f.tono = t; if (t) { f.hsv = aHsv(t); f.fam = familia(t); } }
+// En la rueda, el nombre lo propone la app mientras no lo hayan escrito.
+function elegirTono(cambio) {
+  Object.assign(f.hsv, cambio); f.tono = hex(f.hsv); f.mano = true; f.deTexto = false; f.aprox = '';
+  if (f.auto || !f.otroNombre.trim()) { f.otroNombre = $('#otroNombre').value = parecido(f.tono) || nombrar(f.tono); f.auto = true; }
+  err_limpiar(); pintarColor();
+}
+// Al escribir se marca el tono solo, salvo que ya lo hayan ajustado a mano: ahí queda como sugerencia.
+function escribirColor(texto) {
+  f.otroNombre = f.escrito = texto; f.auto = false;
+  const c = reconocer(texto);
+  if (!texto.trim()) f.mano = false;
+  if (!f.mano) {
+    if (c && (c.seguro || f.deTexto || !f.tono)) { ponerTono(c.tono); f.deTexto = true; f.aprox = c.seguro ? '' : c.nombre; }
+    else if (!c && f.deTexto) { f.tono = null; f.aprox = ''; }
+  }
+  err_limpiar(); pintarColor();
+}
 function draw() {
   // Otro celular pudo borrar lo que se estaba mirando.
   if ((f.pid && !item(f.pid)) || (f.lot && !S.lots.some(l => l.id === f.lot)) || (f.rid && !S.res.some(r => r.id === f.rid)) || (f.vid && !S.sales.some(x => x.id === f.vid))) { f = {}; if (INTERNAS.includes(view)) view = DE[view]; }
   ordenarCarros();
   $('#app').innerHTML = V[view]();
-  list(); calc(); pintarRueda();
+  list(); calc(); pintarColor();
   const cur = DE[view] || view;
   $('#nav').hidden = false;
   $('#nav').innerHTML = NAV.map(n => `<button data-a="go" data-v="${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}${n[1]}</button>`).join('') + (view !== 'carrito' && (carro().items.length || C.lista.length > 1) ? `<button class="barra" data-a="verCarro">${ic('cart')}<span>${C.lista.length > 1 || carro().nombre.trim() ? esc(deQuien(carro())) : 'Carrito'} · ${prendas(carro().items.length)}</span><b>${$$(total(carro().items))}</b></button>` : '');
@@ -481,7 +515,7 @@ async function guardar(cambio, { msg, luego, deshacer }) {
 }
 const err_limpiar = () => { const e = $('#err'); if (e) e.textContent = ''; };
 
-const informes = () => import('./informes.js?v=20261223010917');
+const informes = () => import('./informes.js?v=20261223012830');
 // Prepara un archivo y lo baja al celular o computador.
 async function descargar(tipo, armar, nombre = 'respaldo') {
   if (ocupado) return;
@@ -549,15 +583,23 @@ const A = {
     redraw();
   },
   principal(d) { const a = (d.c ? f.cols[d.c] : f).fotos; a.unshift(...a.splice(d.i, 1)); redraw(); },
-  otro() { f.otro = true; f.otroNombre = ''; f.tono = null; f.hsv = { h: 0, s: 0, v: 1 }; redraw('#otroNombre'); },
+  otro() { Object.assign(f, { otro: true, otroNombre: '', escrito: '', tono: null, hsv: { h: 0, s: 0, v: 1 }, fam: 'Rojos', auto: false, mano: false, deTexto: false, aprox: '' }); redraw('#otroNombre'); $('.previa').parentElement.scrollIntoView(); }, // arriba, para que el teclado no lo tape
+  familia(d) { f.fam = d.v; pintarColor(); },
+  // Al tocar un tono de la paleta se respeta un nombre propio ("Verde selva"); uno conocido o a medias pasa a ser el del tono.
+  tono(d) {
+    const n = f.otroNombre.trim(), propio = n && !f.auto && d.en === 'paleta' && !conocido(n);
+    if (!propio) { f.otroNombre = $('#otroNombre').value = d.v; f.auto = true; }
+    ponerTono(d.t); f.mano = d.en === 'paleta'; f.deTexto = !f.mano; f.aprox = ''; err_limpiar(); pintarColor();
+  },
+  usarcolor(d) { if (f.cols) marcar(d.v, true); else f.color = d.v; f.otro = false; redraw(); toast(`${d.v} quedó marcado`); },
   nocolor() { f.otro = false; redraw(); },
   addcolor() {
     const g = f, n = (g.otroNombre || '').trim().replace(/\s+/g, ' '), nombre = n.charAt(0).toUpperCase() + n.slice(1);
     const poner = c => { if (g.cols) marcar(c, true); else g.color = c; g.otro = false; };
     if (!nombre) return err('Escribe el nombre del color.');
-    const ya = Object.keys(COL).find(c => plano(c) === plano(nombre));
+    const ya = enLista(nombre);
     if (ya) { poner(ya); redraw(); return toast(`${ya} ya estaba en la lista. Quedó marcado.`); }
-    if (!g.tono) return err('Toca la rueda para elegir el tono.');
+    if (!g.tono) return err('Elige el tono en la paleta o en la rueda.');
     guardar(async () => { await db.rpc('agregar_color', { p_nombre: nombre, p_tono: g.tono }); COL[nombre] = g.tono; poner(nombre); }, { msg: `${nombre} quedó en la lista de colores` });
   },
   q(d) { const q = f.cols[d.c].qty; q[d.v] = Math.max(0, (q[d.v] || 0) + +d.d); redraw(`[data-a=q][data-c="${CSS.escape(d.c)}"][data-v="${d.v}"][data-d="${d.d}"]`); },
@@ -764,6 +806,7 @@ document.addEventListener('input', e => {
   else if (i === 'clienta') { carro().nombre = t.value; guardarCarros(); const b = $('.quien [aria-pressed=true]'); if (b) b.textContent = `${deQuien(carro())} (${carro().items.length})`; }
   else if (['desde', 'hasta'].includes(i)) { f[i] = t.value; $('#resultado').innerHTML = resultado(); }
   else if (i === 'brillo') elegirTono({ v: t.value / 100 });
+  else if (i === 'otroNombre') escribirColor(t.value);
   else if (i === 'fee') f.cfg.fee = Math.min(30, Math.max(0, dec(t.value)));
   else { f[i] = t.value; list(); }
 });

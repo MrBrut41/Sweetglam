@@ -116,3 +116,16 @@ html{scroll-padding:100px 0 110px}
 .sw-web{margin-top:20px}.sw-web i{flex:none;position:relative;width:52px;height:30px;border-radius:15px;border:1px solid var(--borde);background:var(--campo)}
 .sw-web i::before{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--borde);transition:transform .15s}
 .sw-web[aria-checked=true] i{background:#b01663;border-color:#ff9ccb}.sw-web[aria-checked=true] i::before{background:#fff;transform:translateX(22px)}
+/* Otro color: la vista previa queda a la vista mientras se baja por la paleta */
+.puesto:has(~* .previa){position:static}.previa{position:sticky;top:calc(8px + env(safe-area-inset-top,0px));z-index:2;display:flex;align-items:center;gap:14px;padding:10px;border-radius:18px;border:1px solid var(--borde);background:light-dark(#fff3f8,#35102a)}
+.previa .th{width:72px;height:76px;background:color-mix(in srgb,var(--tono) 22%,var(--card))}.previa .th svg{height:66px}
+.previa>span:last-child{flex:1;min-width:0;overflow-wrap:anywhere}.previa b,.previa .mut{display:block}.previa b{font-size:19px}
+.previa::after{content:"";flex:none;width:64px;height:76px;border-radius:14px;border:1px solid var(--borde);background:var(--tono)}
+.previa.vacia .th svg{opacity:.35}
+#sugeridos:not(:empty){margin-top:10px}
+.tonos{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;margin-top:12px}
+.tonos button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;padding:8px 2px;min-width:0;font-size:13px;line-height:1.2;background:none;box-shadow:none;border:2px solid transparent;border-radius:14px}
+.tonos i{width:44px;height:44px;border-radius:50%;border:1px solid var(--borde)}.tonos button[aria-pressed=true]{border-color:var(--act);font-weight:700}
+.box details{margin-top:16px}.box summary{padding:12px 0;font-weight:600;cursor:pointer}
+.familias{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}.familias button{display:grid;place-items:center;padding:0;min-width:0;height:44px;background:none;box-shadow:none;border:2px solid transparent;border-radius:50%}
+.familias i{width:30px;height:30px;border-radius:50%;border:1px solid var(--borde)}.familias button[aria-pressed=true]{border-color:var(--act)}#familia{margin-top:6px}
