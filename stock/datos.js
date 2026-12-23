@@ -1,5 +1,5 @@
 // Todo lo que habla con Supabase. El resto de la app solo usa lo que se exporta aquí.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261223003214';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261223010917';
 
 export const configurada = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const sb = configurada ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { detectSessionInUrl: false } }) : null;
@@ -63,6 +63,9 @@ export async function cargar(userId) {
 }
 
 export const rpc = async (nombre, args) => revisar(await sb.rpc(nombre, args));
+
+// Las prendas que se crearon en esos ingresos.
+export const prendasDe = async ingresos => [...new Set(revisar(await sb.from('lotes').select('prenda_id').in('ingreso', ingresos)).map(l => l.prenda_id))];
 
 export async function subirFoto(blob) {
   const ruta = crypto.randomUUID() + '.jpg';
