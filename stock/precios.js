@@ -6,6 +6,9 @@ export const parts = x => {
   return { iva, cost, fee, win: x.price - iva - cost - fee };
 };
 
+// Lo que se cobra hoy: el precio de oferta, si tiene.
+export const vale = p => p.oferta || p.price;
+
 export function suggest(c, cost, cat, doc, pct) {
   if (!cost) return 0;
   const p = (pct ?? c.pct[cat]) / 100;

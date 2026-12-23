@@ -1,5 +1,5 @@
 // Descargas para leer o trabajar los datos: PDF y Excel. Se carga solo cuando se pide una.
-import { parts } from './precios.js?v=20261223012830';
+import { parts, vale } from './precios.js?v=20261223013440';
 
 const pesos = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('es-CL');
 const fecha = t => new Date(t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -21,8 +21,8 @@ const talla = z => z === 'Única' ? '' : z; // los accesorios no llevan talla
 
 // que: lista con 'Ventas', 'Gastos' o 'Stock'. costos: si se incluyen costos y ganancias.
 export async function pdf({ que, costos, periodo, cuantas, items, lots, res, ventas, gastos, tallas }) {
-  await script('vendor/jspdf.js?v=20261223012830');
-  await script('vendor/autotable.js?v=20261223012830');
+  await script('vendor/jspdf.js?v=20261223013440');
+  await script('vendor/autotable.js?v=20261223013440');
   const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'letter' }), M = 14, W = d.internal.pageSize.getWidth();
   const logo = new Image();
   logo.src = 'icon-192.png';
@@ -71,9 +71,9 @@ export async function pdf({ que, costos, periodo, cuantas, items, lots, res, ven
   if (que.includes('Stock')) titulo('Stock');
   if (que.includes('Stock') && !stock.length) nota('No hay prendas en stock.');
   else if (que.includes('Stock')) {
-    resumen([['Prendas en stock', String(suma(stock, p => p.n))], costos && ['Lo que costó ese stock', pesos(suma(stock, p => p.costo))], ['Si se vende todo a su precio', pesos(suma(stock, p => p.n * p.price))]]);
+    resumen([['Prendas en stock', String(suma(stock, p => p.n))], costos && ['Lo que costó ese stock', pesos(suma(stock, p => p.costo))], ['Si se vende todo a su precio', pesos(suma(stock, p => p.n * vale(p)))]]);
     tabla({ head: [['Prenda', 'Color', 'Tipo', 'Tallas', 'Quedan', 'Precio']], columnStyles: der(4, 5), didParseCell: alinear(4, 5),
-      body: stock.map(p => [limpio(p.name), limpio(p.color), p.cat, p.detalle, p.n, pesos(p.price)]), foot: [['Total', '', '', '', suma(stock, p => p.n), '']] });
+      body: stock.map(p => [limpio(p.name), limpio(p.color), p.cat, p.detalle, p.n, pesos(vale(p))]), foot: [['Total', '', '', '', suma(stock, p => p.n), '']] });
     if (res.length) {
       titulo('Reservas');
       tabla({ head: [['Prenda', 'Color', 'Talla', 'Clienta', 'Desde', 'Hasta', 'Abonó']], columnStyles: der(6), didParseCell: alinear(6), body: res.map(r => { const p = items.find(p => p.id === r.pid); return [limpio(p.name), limpio(p.color), talla(r.size), limpio(r.who), fecha(r.at), r.vence ? fecha(r.vence + 'T00:00') : '', r.abono ? pesos(r.abono) : '']; }) });
@@ -89,7 +89,7 @@ export async function pdf({ que, costos, periodo, cuantas, items, lots, res, ven
 // ---------- Excel ----------
 // Recibe las tablas completas. Cada hoja lleva una fila por dato, para filtrar y sumar.
 export async function excel(r, tallas, { que, desde, hasta, costos }) {
-  const { default: escribir } = await import('./vendor/excel.js?v=20261223012830');
+  const { default: escribir } = await import('./vendor/excel.js?v=20261223013440');
   const P = Object.fromEntries(r.prendas.map(p => [p.id, p])), L = Object.fromEntries(r.lotes.map(l => [l.id, l])), quien = Object.fromEntries(r.miembros.map(m => [m.user_id, m.nombre]));
   // Excel no guarda zona horaria: se escribe la hora de Chile tal como se ve en el celular.
   const dia = t => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4); };
@@ -127,7 +127,7 @@ export async function excel(r, tallas, { que, desde, hasta, costos }) {
       hoja('Gastos', entre(r.gastos, 'fecha').sort(antes('fecha')), [D('Fecha', g => g.fecha), T('Tipo', g => g.tipo, 18), T('Detalle', g => g.detalle, 30), C('Monto', g => g.monto), T('Anotó', g => quien[g.creado_por])]),
     ],
     Stock: () => [
-      hoja('Stock', filasStock, [...prenda(s => s.id), T('Talla', s => talla(s.talla), 8), N('Quedan', s => s.quedan), N('Reservadas', s => reservadas[s.id + s.talla] || 0), C('Precio de venta', s => P[s.id].precio, 16), K('Costo total', s => s.costo)]),
+      hoja('Stock', filasStock, [...prenda(s => s.id), T('Talla', s => talla(s.talla), 8), N('Quedan', s => s.quedan), N('Reservadas', s => reservadas[s.id + s.talla] || 0), C('Precio de venta', s => P[s.id].oferta || P[s.id].precio, 16), K('Costo total', s => s.costo)]),
       hoja('Reservas', [...r.reservas].sort(antes('creada_en')), [F('Fecha', x => x.creada_en), ...prenda(x => x.prenda_id), T('Talla', x => talla(x.talla), 8), T('Clienta', x => x.clienta, 22), T('Teléfono', x => x.telefono), C('Abonó', x => x.abono || null), D('Guardar hasta', x => x.vence)]),
       hoja('Compras', [...r.lotes].sort(antes('creado_en')), [F('Fecha', l => l.creado_en), ...prenda(l => l.prenda_id), T('Talla', l => talla(l.talla), 8), N('Llegaron', l => l.cantidad), N('Quedan', l => l.quedan), K('Costo c/u', l => l.costo), T('Documento', l => l.documento), T('Ingresó', l => quien[l.creado_por])]),
       hoja('Correcciones', [...r.correcciones].sort(antes('hecha_en')), [F('Fecha', c => c.hecha_en), ...prenda(c => L[c.lote_id].prenda_id), T('Talla', c => talla(L[c.lote_id].talla), 8), N('Quedaban', c => c.quedan_antes), N('Quedaron', c => c.quedan_despues), K('Costo antes', c => c.costo_antes), K('Costo después', c => c.costo_despues), T('Corrigió', c => quien[c.hecha_por])]),

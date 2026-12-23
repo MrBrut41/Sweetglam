@@ -1,5 +1,5 @@
 // Colores de ropa con su nombre como se dice en Chile: reconoce lo que se escribe, arma la paleta y compara tonos.
-import { COL } from './dibujos.js?v=20261223012830';
+import { COL } from './dibujos.js?v=20261223013440';
 
 const lista = t => t.split(', ').map(x => { const i = x.lastIndexOf(' '); return [x.slice(0, i), '#' + x.slice(i + 1)]; });
 // Los que ya vienen fijos en dibujos.js van con su mismo tono.
